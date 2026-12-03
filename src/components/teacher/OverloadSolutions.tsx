@@ -14,12 +14,11 @@ import {
   ChevronDown,
   ChevronUp,
   Bot,
-  Undo2,
 } from 'lucide-react';
 import type { StudentGroupPlan } from '@/lib/engine/types';
 import { getClassRoster } from '@/lib/class-roster';
-import { calculateLU } from '@/lib/engine/calculator';
-import { splitIntoGroups, type GroupStep, type StepLike } from '@/lib/engine/group-planner';
+import type { Schedule } from '@/lib/engine/workload';
+import { splitIntoGroups } from '@/lib/engine/group-planner';
 import {
   buildOverloadSolutions,
   type PlanContext,
@@ -27,6 +26,10 @@ import {
   type SolutionId,
 } from '@/lib/engine/overload-solutions';
 import { fill } from '@/lib/i18n/translate';
+
+import { WorkloadFigures } from '../WorkloadFigures';
+
+const displayLU = (minutes: number) => Number((minutes / 30).toFixed(2));
 
 /** Sĩ số giả định khi lớp chưa có danh sách học sinh */
 const DEFAULT_CLASS_SIZE = 40;
@@ -38,31 +41,22 @@ interface AiAdvice {
 }
 
 interface OverloadSolutionsProps {
-  /** Bước làm bài cá nhân gốc, chưa áp phương án nào */
-  individualSteps: StepLike[];
   ctx: PlanContext;
   task: { title: string; subjectId: string; type: string; classId: string };
   /** Dạng bài chia nhỏ được mới cho phép chuyển sang làm nhóm */
   allowGroup: boolean;
   appliedGroup: StudentGroupPlan | null;
-  onApplyGroup: (plan: StudentGroupPlan, steps: GroupStep[], deadline?: string) => void;
-  onRevertGroup: () => void;
-  onApplyDeadline: (deadline: string) => void;
-  onApplyScope: (steps: { name: string; min: number; lu: number; dayOffset: number }[]) => void;
+  onApply: (schedule: Schedule) => void;
 }
 
 const fmtDate = (d: string) => format(parseISO(d), 'dd/MM');
 
 export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
-  individualSteps,
   ctx,
   task,
   allowGroup,
   appliedGroup,
-  onApplyGroup,
-  onRevertGroup,
-  onApplyDeadline,
-  onApplyScope,
+  onApply,
 }) => {
   const tr = useTranslate();
   const lang = useLanguage(s => s.lang);
@@ -70,10 +64,11 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
   const studentCount = roster?.students.length ?? DEFAULT_CLASS_SIZE;
 
   const solutions = useMemo(
-    () => buildOverloadSolutions(individualSteps, ctx, studentCount),
-    [individualSteps, ctx, studentCount]
+    () => buildOverloadSolutions(ctx, studentCount),
+    [ctx, studentCount]
   );
 
+  const { scope } = solutions;
   const [groupSize, setGroupSize] = useState<number>(appliedGroup?.size ?? solutions.bestGroupSize);
   const [shuffleKey, setShuffleKey] = useState(0);
   const [showGroups, setShowGroups] = useState(false);
@@ -85,12 +80,14 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
   }, [roster, groupSize, shuffleKey, appliedGroup]);
 
   const selectedGroup = solutions.groupBySize.find(g => g.size === groupSize) ?? solutions.groupBySize[0];
-  const groupNeedsDeadline = selectedGroup.evaluation.overloadedDates.length > 0;
+  const groupNeedsDeadline = !selectedGroup.evaluation.resolvesAll;
   const groupDeadline = groupNeedsDeadline
     ? (selectedGroup.size === solutions.bestGroupSize ? solutions.groupWithDeadline?.deadline : undefined)
     : undefined;
 
-  const individualLU = calculateLU(solutions.current.totalMinutes);
+  const effectivePart = (kind: string) => Math.round(selectedGroup.steps.filter(s => s.kind === kind)
+    .reduce((sum, s) => sum + ctx.workload.measure(s.min, ctx.task).minutes, 0));
+  const individualLU = displayLU(solutions.current.totalMinutes);
 
   // ---------- Lời giải thích dựng sẵn khi không gọi được Gemini ----------
   const statusText = (ev: PlanEvaluation) =>
@@ -98,24 +95,22 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
       ? tr('hết quá tải')
       : ev.overloadedDates.length > 0
         ? fill('vẫn quá tải ngày {dates}', { dates: ev.overloadedDates.map(fmtDate).join(', ') }, lang)
-        : tr('hết quá tải ngày nhưng còn vượt quỹ 70/30');
+        : tr('Tải tuần vượt 25 LU');
 
   const ruleAdvice: AiAdvice = {
     recommended: solutions.recommended,
     headline: fill(
-      'Bài "{title}" cần {lu} LU mỗi học sinh và đẩy Workmap lên {max} phút vào ngày {dates}. Hệ thống đã xếp thử 3 phương án trên lịch thật của lớp.',
+      'Bài "{title}" có tải thực tế {lu} LU mỗi học sinh.',
       {
         title: tr(task.title),
         lu: individualLU,
-        max: solutions.current.maxDayMinutes,
-        dates: solutions.current.overloadedDates.map(fmtDate).join(', ') || '—',
       },
       lang
     ),
     rationales: {
       group: fill(
         'Mỗi học sinh vẫn tự đọc hiểu đề, chỉ viết phần được phân công rồi cùng họp và tập duyệt, nên tải giảm từ {before} xuống {after} LU mà cả lớp vẫn đạt đủ mục tiêu bài học.',
-        { before: individualLU, after: calculateLU(selectedGroup.evaluation.totalMinutes) },
+        { before: individualLU, after: displayLU(selectedGroup.evaluation.totalMinutes) },
         lang
       ),
       deadline: tr('Giữ nguyên yêu cầu bài làm cá nhân, học sinh có thêm ngày trống để hoàn thành nhưng chương trình bộ môn lùi lại một chút.'),
@@ -125,8 +120,8 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
 
   // ---------- Gemini viết lời khuyên dựa trên số liệu engine đã tính ----------
   const adviceKey = JSON.stringify([
-    task.title, ctx.deadline, lang,
-    solutions.current.totalMinutes, solutions.current.overloadedDates,
+    task.title, task.classId, task.subjectId, ctx.deadline, lang, ctx.allowScope, allowGroup,
+    solutions.current.totalMinutes, solutions.current.overloadedDates, solutions.current.quotaExceeded, solutions.recommended, solutions.deadline?.deadline, solutions.bestGroupSize,
   ]);
 
   // Kết quả gắn với khoá của lần hỏi, khoá đổi thì tự coi như đang chờ câu trả lời mới
@@ -145,7 +140,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
         title: tr('Chuyển sang làm nhóm'),
         facts: fill(
           'chia {count} nhóm tối đa {size} người, mỗi học sinh còn {after} LU thay vì {before} LU, ngày nặng nhất {max} phút',
-          { count: best.groupCount, size: best.size, after: calculateLU(best.evaluation.totalMinutes), before: individualLU, max: best.evaluation.maxDayMinutes },
+          { count: best.groupCount, size: best.size, after: displayLU(best.evaluation.totalMinutes), before: individualLU, max: Math.round(best.evaluation.maxDayMinutes) },
           'vi'
         ),
         resolvesAll: best.evaluation.resolvesAll,
@@ -153,15 +148,15 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
       ...(solutions.deadline ? [{
         id: 'deadline' as const,
         title: tr('Dời hạn nộp'),
-        facts: `dời hạn sang ${solutions.deadline.deadline}, ngày nặng nhất ${solutions.deadline.evaluation.maxDayMinutes} phút`,
+        facts: `dời hạn sang ${solutions.deadline.deadline}, ngày nặng nhất ${Math.round(solutions.deadline.evaluation.maxDayMinutes)} phút`,
         resolvesAll: solutions.deadline.evaluation.resolvesAll,
       }] : []),
-      {
+      ...(scope ? [{
         id: 'scope' as const,
         title: tr('Giảm phạm vi bài'),
-        facts: `tổng thời lượng còn ${solutions.scope.evaluation.totalMinutes} phút thay vì ${solutions.current.totalMinutes} phút, ngày nặng nhất ${solutions.scope.evaluation.maxDayMinutes} phút`,
-        resolvesAll: solutions.scope.evaluation.resolvesAll,
-      },
+        facts: `tổng thời lượng còn ${Math.round(scope.totalMinutes)} phút thay vì ${Math.round(solutions.current.totalMinutes)} phút, ngày nặng nhất ${Math.round(scope.maxDayMinutes)} phút`,
+        resolvesAll: scope.resolvesAll,
+      }] : []),
     ];
 
     fetch('/api/overload-advice', {
@@ -170,7 +165,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
       body: JSON.stringify({
         lang,
         task: { title: task.title, subject: task.subjectId, type: task.type, classId: task.classId, deadline: ctx.deadline },
-        situation: `bài cần ${solutions.current.totalMinutes} phút mỗi học sinh, xếp vào lịch hiện tại thì ngày ${solutions.current.overloadedDates.join(', ') || '(không)'} vượt 150 phút (nặng nhất ${solutions.current.maxDayMinutes} phút)${solutions.current.quotaExceeded ? '; tuần còn vượt quỹ 70/30' : ''}.`,
+        situation: `bài cần ${Math.round(solutions.current.totalMinutes)} phút mỗi học sinh, xếp vào lịch hiện tại thì ngày ${solutions.current.overloadedDates.join(', ') || '(không)'} vượt 150 phút (nặng nhất ${Math.round(solutions.current.maxDayMinutes)} phút)${solutions.current.quotaExceeded ? ', tuần vượt 25 LU thực tế' : ''}.`,
         options,
         recommended: solutions.recommended,
       }),
@@ -189,7 +184,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
 
   const advice: AiAdvice = aiState === 'ready' && aiAdvice
     ? {
-        recommended: allowGroup || aiAdvice.recommended !== 'group' ? aiAdvice.recommended : solutions.recommended,
+        recommended: solutions.recommended,
         headline: aiAdvice.headline || ruleAdvice.headline,
         rationales: {
           group: aiAdvice.rationales.group || ruleAdvice.rationales.group,
@@ -207,13 +202,15 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
     );
 
   const statusBadge = (ev: PlanEvaluation) => (
+    <div className="space-y-1">
+      <WorkloadFigures load={ctx.workload.measure(ev.schedule.entries.reduce((sum, e) => sum + e.minutes, 0), ctx.task)} />
     <div className={clsx(
       'text-[11px] font-extrabold flex items-center gap-1.5',
       ev.resolvesAll ? 'text-emerald-700' : 'text-amber-700'
     )}>
       {ev.resolvesAll ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
-      {tr('Kết quả xếp thử:')} {statusText(ev)} • {tr('ngày nặng nhất')} {ev.maxDayMinutes} {tr('phút')}
-    </div>
+      {tr('Kết quả xếp thử:')} {statusText(ev)} • {tr('ngày nặng nhất')} {Math.round(ev.maxDayMinutes)} {tr('phút')}
+    </div></div>
   );
 
   const cardClass = (id: SolutionId) => clsx(
@@ -247,6 +244,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
             </span>
           </div>
           <p className="text-xs font-semibold text-slate-600 leading-relaxed">{advice.headline}</p>
+          <WorkloadFigures load={ctx.workload.measure(ctx.current.entries.reduce((sum, e) => sum + e.minutes, 0), ctx.task)} />
         </div>
       </div>
 
@@ -270,6 +268,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
                   <button
                     key={g.size}
                     type="button"
+                    aria-pressed={groupSize === g.size}
                     onClick={() => { setGroupSize(g.size); setShuffleKey(k => k + 1); }}
                     className={clsx(
                       'rounded-xl border p-2 text-left transition-all cursor-pointer',
@@ -280,15 +279,15 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
                   >
                     <div className="font-black text-[12px]">{g.size} {tr('người/nhóm')}</div>
                     <div className={clsx('text-[10px] font-bold', groupSize === g.size ? 'text-indigo-100' : 'text-slate-500')}>
-                      {g.groupCount} {tr('nhóm')} • {calculateLU(g.evaluation.totalMinutes)} {tr('LU/HS')}
+                      {g.groupCount} {tr('nhóm')} • {displayLU(g.evaluation.totalMinutes)} {tr('LU/HS')}
                     </div>
                     <div className={clsx(
                       'text-[10px] font-extrabold mt-0.5',
                       groupSize === g.size
                         ? 'text-white'
-                        : g.evaluation.overloadedDates.length === 0 ? 'text-emerald-600' : 'text-rose-600'
+                        : g.evaluation.resolvesAll ? 'text-emerald-600' : 'text-rose-600'
                     )}>
-                      {g.evaluation.overloadedDates.length === 0 ? tr('✓ Không quá tải') : `✗ ${tr('Max')} ${g.evaluation.maxDayMinutes}′`}
+                      {g.evaluation.resolvesAll ? tr('✓ Không quá tải') : `✗ ${tr('Max')} ${Math.round(g.evaluation.maxDayMinutes)}′`}
                     </div>
                   </button>
                 ))}
@@ -300,11 +299,11 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
                   'LU mỗi thành viên (nhóm ít nhất {members} người) = Bắt buộc {mandatory} phút + Phần được phân công {shared} phút + Điều phối {coordination} phút = {total} phút ({lu} LU), giảm từ {before} LU khi làm cá nhân.',
                   {
                     members: selectedGroup.minMembers,
-                    mandatory: selectedGroup.steps.filter(s => s.kind === 'mandatory').reduce((a, s) => a + s.min, 0),
-                    shared: selectedGroup.steps.filter(s => s.kind === 'shared').reduce((a, s) => a + s.min, 0),
-                    coordination: selectedGroup.steps.filter(s => s.kind === 'coordination').reduce((a, s) => a + s.min, 0),
-                    total: selectedGroup.evaluation.totalMinutes,
-                    lu: calculateLU(selectedGroup.evaluation.totalMinutes),
+                    mandatory: effectivePart('mandatory'),
+                    shared: effectivePart('shared'),
+                    coordination: effectivePart('coordination'),
+                    total: Math.round(selectedGroup.evaluation.totalMinutes),
+                    lu: displayLU(selectedGroup.evaluation.totalMinutes),
                     before: individualLU,
                   },
                   lang
@@ -325,6 +324,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
                     <button
                       type="button"
                       onClick={() => setShowGroups(v => !v)}
+                      aria-expanded={showGroups}
                       className="font-extrabold text-slate-700 flex items-center gap-1.5 cursor-pointer"
                     >
                       {showGroups ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -362,20 +362,12 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
               )}
             </div>
 
-            {appliedGroup && appliedGroup.size === groupSize && shuffleKey === 0 ? (
-              <button
-                type="button"
-                onClick={onRevertGroup}
-                className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-slate-200"
-              >
-                <Undo2 className="w-3.5 h-3.5" /> {tr('Quay lại làm cá nhân')}
-              </button>
-            ) : (
               <button
                 type="button"
                 onClick={() => {
                   const plan = groupPlan ?? { size: groupSize, groups: [] };
-                  onApplyGroup(plan, selectedGroup.steps, groupNeedsDeadline ? groupDeadline : undefined);
+                  const schedule = (groupDeadline ? solutions.groupWithDeadline!.evaluation : selectedGroup.evaluation).schedule;
+                  onApply({ ...schedule, task: { ...schedule.task, isGroup: true, student_groups: plan } });
                   setShuffleKey(0);
                 }}
                 className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
@@ -383,11 +375,10 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
                 <Users className="w-3.5 h-3.5" />
                 {fill('Áp dụng: chia {count} nhóm, mỗi HS {lu} LU', {
                   count: groupPlan?.groups.length ?? selectedGroup.groupCount,
-                  lu: calculateLU(selectedGroup.evaluation.totalMinutes),
+                  lu: displayLU(selectedGroup.evaluation.totalMinutes),
                 }, lang)}
                 {groupNeedsDeadline && groupDeadline ? ` + ${tr('hạn')} ${fmtDate(groupDeadline)}` : ''}
               </button>
-            )}
           </div>
         )}
 
@@ -410,7 +401,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
             {solutions.deadline && (
               <button
                 type="button"
-                onClick={() => onApplyDeadline(solutions.deadline!.deadline)}
+                onClick={() => onApply(solutions.deadline!.evaluation.schedule)}
                 className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
                 <CalendarIcon className="w-3.5 h-3.5" />
@@ -420,7 +411,7 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
           </div>
 
           {/* ---------- 3. Giảm phạm vi ---------- */}
-          <div className={cardClass('scope')}>
+          {scope && <div className={cardClass('scope')}>
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-black text-slate-900 flex items-center gap-1.5">
@@ -431,19 +422,19 @@ export const OverloadSolutions: React.FC<OverloadSolutionsProps> = ({
               </div>
               <p className="text-[11px] text-slate-500 font-medium leading-relaxed">{advice.rationales.scope}</p>
               <p className="text-[11px] font-bold text-slate-700">
-                {solutions.current.totalMinutes} → {solutions.scope.evaluation.totalMinutes} {tr('phút')}
-                {' '}({individualLU} → {calculateLU(solutions.scope.evaluation.totalMinutes)} LU)
+                {Math.round(solutions.current.totalMinutes)} → {Math.round(scope.totalMinutes)} {tr('phút')}
+                {' '}({individualLU} → {displayLU(scope.totalMinutes)} LU)
               </p>
-              {statusBadge(solutions.scope.evaluation)}
+              {statusBadge(scope)}
             </div>
             <button
               type="button"
-              onClick={() => onApplyScope(solutions.scope.steps)}
+              onClick={() => onApply(scope.schedule)}
               className="w-full py-2 px-3 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-extrabold shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
               <Scissors className="w-3.5 h-3.5" /> {tr('Áp dụng bản rút gọn')}
             </button>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

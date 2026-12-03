@@ -7,6 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "check:engine": "jiti scripts/check-engine.ts",
+    "check:seed": "jiti scripts/check-seed.ts",
     "seed:12-22": "jiti scripts/seed-class-12-22.ts"
   },
   "dependencies": {

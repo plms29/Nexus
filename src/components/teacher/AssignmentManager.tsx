@@ -2,9 +2,17 @@
 
 import { useTranslate } from '@/lib/i18n';
 import React, { useState, useEffect } from 'react';
+import { format } from 'date-fns';
+import { now } from '@/lib/demo-clock';
+import { useWorkload } from '@/store/useWorkload';
+import { WorkloadFigures, OptionalBadge } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { Task } from '@/lib/engine/types';
+import { TEST15_THEORY_MINUTES, MINUTES_PER_LU } from '@/lib/engine/calculator';
+import { test15StudyDate, type Schedule } from '@/lib/engine/workload';
+import { normalizeClassId } from '@/lib/class-utils';
 import { getTaskTypeLabel } from '@/lib/engine/task-templates';
+import { WorkloadPreviewModal } from './WorkloadPreviewModal';
 import { 
   fetchQuestionsForTask, 
   saveQuestionInDb,
@@ -36,7 +44,8 @@ import clsx from 'clsx';
 
 export const AssignmentManager: React.FC = () => {
   const tr = useTranslate();
-  const { tasks, workmap, updateTask, deleteTask, classes, subjects } = useStore();
+  const workload = useWorkload();
+  const { tasks, workmap, updateTask, rescheduleTask, deleteTask, classes, subjects } = useStore();
   
   const [filterClass, setFilterClass] = useState<string>('all');
   const [filterSubject, setFilterSubject] = useState<string>('all');
@@ -49,6 +58,7 @@ export const AssignmentManager: React.FC = () => {
   const [editDeadline, setEditDeadline] = useState('');
   const [editIsGroup, setEditIsGroup] = useState(false);
   const [isSavingTask, setIsSavingTask] = useState(false);
+  const [previewEditTask, setPreviewEditTask] = useState<Task | null>(null);
 
   // Delete Task Modal State
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
@@ -98,13 +108,34 @@ export const AssignmentManager: React.FC = () => {
     e.preventDefault();
     if (!editingTask || !editTitle.trim()) return;
 
+    const normalizedEditClass = normalizeClassId(editClassId) || editingTask.class_id;
+    const isTest15Reschedule =
+      editingTask.type === 'test15' &&
+      (editDeadline !== editingTask.deadline ||
+        normalizedEditClass !== normalizeClassId(editingTask.class_id) ||
+        editSubjectId !== editingTask.subject_id ||
+        editTitle.trim() !== editingTask.title);
+
+    if (isTest15Reschedule) {
+      setPreviewEditTask({
+        ...editingTask,
+        title: editTitle.trim(),
+        class_id: normalizedEditClass,
+        subject_id: editSubjectId,
+        deadline: editDeadline,
+        isGroup: false,
+      });
+      setEditingTask(null);
+      return;
+    }
+
     setIsSavingTask(true);
     const success = await updateTask(editingTask.id, {
       title: editTitle.trim(),
       class_id: editClassId,
       subject_id: editSubjectId,
       deadline: editDeadline,
-      isGroup: editIsGroup
+      isGroup: editingTask.type === 'test15' ? false : editIsGroup
     });
     setIsSavingTask(false);
 
@@ -113,6 +144,15 @@ export const AssignmentManager: React.FC = () => {
     } else {
       alert(tr("Lỗi cập nhật bài tập!"));
     }
+  };
+
+  const handleConfirmTest15Reschedule = async (plans: Schedule[], reason?: string) => {
+    const startDate = format(now(), 'yyyy-MM-dd');
+    const saved = await rescheduleTask(plans, startDate, reason);
+    if (saved === true) {
+      setPreviewEditTask(null);
+    }
+    return saved;
   };
 
   // Submit Delete Task
@@ -328,7 +368,7 @@ export const AssignmentManager: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredTasks.map((task) => {
             const taskEntries = workmap.filter(w => w.task_id === task.id);
-            const totalLU = taskEntries.reduce((sum, e) => sum + e.lu, 0);
+            const load = workload.measure(taskEntries.reduce((sum, e) => sum + e.minutes, 0), task);
 
             return (
               <div 
@@ -365,7 +405,7 @@ export const AssignmentManager: React.FC = () => {
                     </div>
                     <div className="flex items-center justify-between">
                       <span>{tr("Tải học tập:")}</span>
-                      <strong className="text-blue-600 font-black">{totalLU > 0 ? `${totalLU.toFixed(1)} LU` : tr("Tự động tính")}</strong>
+                      <strong className="text-blue-600 font-black">{taskEntries.length ? <WorkloadFigures load={load} /> : tr("Tự động tính")} {task.is_optional && <OptionalBadge />}</strong>
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-slate-200/60">
                       <span className="flex items-center gap-1 text-slate-500">
@@ -483,10 +523,17 @@ export const AssignmentManager: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <DatePicker 
-                    label={tr("Hạn Nộp Mới")}
+                    label={editingTask?.type === 'test15' ? tr("Ngày Kiểm Tra") : tr("Hạn Nộp Mới")}
                     value={editDeadline}
                     onChange={setEditDeadline}
                   />
+                  {editingTask?.type === 'test15' && editDeadline && (
+                    <p className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200/80 rounded-xl px-3 py-2">
+                      {tr("Xếp lịch ôn tập vào ngày:")}{' '}
+                      <strong className="font-black text-blue-950">{test15StudyDate(editDeadline)}</strong>{' '}
+                      ({tr("0.50 LU lý thuyết — sẽ mở xem trước Workmap trước khi lưu")})
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -494,7 +541,8 @@ export const AssignmentManager: React.FC = () => {
                   <select 
                     value={editIsGroup ? 'group' : 'individual'} 
                     onChange={e => setEditIsGroup(e.target.value === 'group')}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    disabled={editingTask?.type === 'test15'}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     <option value="individual">{tr("Cá nhân")}</option>
                     <option value="group">{tr("Làm nhóm")}</option>
@@ -907,6 +955,25 @@ export const AssignmentManager: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {/* 4. Workload Preview Modal for atomic 15-minute test rescheduling */}
+      {previewEditTask && (
+        <WorkloadPreviewModal
+          task={previewEditTask}
+          steps={[
+            {
+              name: previewEditTask.title,
+              min: TEST15_THEORY_MINUTES,
+              lu: TEST15_THEORY_MINUTES / MINUTES_PER_LU,
+              dayOffset: 0,
+            },
+          ]}
+          startDate={format(now(), 'yyyy-MM-dd')}
+          mode="edit"
+          onClose={() => setPreviewEditTask(null)}
+          onConfirm={handleConfirmTest15Reschedule}
+        />
+      )}
     </div>
   );
 };

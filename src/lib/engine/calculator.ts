@@ -1,4 +1,7 @@
+import { getSubjectKey } from './subject-group';
+
 export const MINUTES_PER_LU = 30;
+export const TEST15_THEORY_MINUTES = 15;
 export const MAX_LU_PER_DAY = 5;
 export const MAX_LU_PER_WEEK = 25;
 
@@ -35,6 +38,16 @@ export const DEFAULT_SECONDS_PER_LEVEL: Record<QuestionLevel, number> = {
   l4: 240,
 };
 
+export const MATH_SECONDS_PER_LEVEL: Readonly<Record<QuestionLevel, number>> = {
+  l1: 37,
+  l2: 75,
+  l3: 165,
+  l4: 270,
+};
+
+export const getSecondsPerLevel = (subject?: string | null): Readonly<Record<QuestionLevel, number>> =>
+  getSubjectKey(subject) === 'toan' ? MATH_SECONDS_PER_LEVEL : DEFAULT_SECONDS_PER_LEVEL;
+
 export const LEVEL_LABELS: Record<QuestionLevel, string> = {
   l1: 'Nhận biết',
   l2: 'Thông hiểu',
@@ -61,12 +74,12 @@ export interface QuizDurationResult {
  */
 export const calculateQuizDuration = (
   questions: { level?: string | null }[],
-  secondsPerLevel: Record<QuestionLevel, number> = DEFAULT_SECONDS_PER_LEVEL
+  secondsPerLevel: Readonly<Record<QuestionLevel, number>> = DEFAULT_SECONDS_PER_LEVEL
 ): QuizDurationResult => {
   const countByLevel: Record<QuestionLevel, number> = { l1: 0, l2: 0, l3: 0, l4: 0 };
 
   questions.forEach(q => {
-    const level = (q.level || 'l1').toLowerCase() as QuestionLevel;
+    const level = (q.level || 'l1').trim().toLowerCase() as QuestionLevel;
     // Câu hỏi thiếu mức độ hoặc ghi sai được tính như mức nhận biết
     countByLevel[QUESTION_LEVELS.includes(level) ? level : 'l1'] += 1;
   });
@@ -93,9 +106,9 @@ export const calculateQuizDuration = (
 };
 
 export const isAtomicTask = (type: string): boolean => {
-  return type === 'quiz';
+  return type === 'quiz' || type === 'test15';
 };
 
 export const isDecomposableTask = (type: string): boolean => {
-  return type !== 'quiz';
+  return type !== 'quiz' && type !== 'test15';
 };

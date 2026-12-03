@@ -1,7 +1,8 @@
 'use client';
 
+import { TimeReportForm } from './TimeReportForm';
 import { useTranslate } from '@/lib/i18n';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   X, 
@@ -52,7 +53,11 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(15 * 60); // 15 minutes default timer
 
+  const startedAt = useRef(0);
+  const [elapsed, setElapsed] = useState(0);
+
   useEffect(() => {
+    let cancelled = false;
     if (isOpen && task) {
       setLoading(true);
       setIsSubmitted(false);
@@ -61,6 +66,7 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
       setTimeLeft(15 * 60);
 
       fetchQuestionsForTask(task.id).then((qData: DbQuestionItem[]) => {
+        if (cancelled) return;
         if (qData && qData.length > 0) {
           const mapped: QuestionItem[] = qData.map((q: DbQuestionItem) => ({
             id: q.id || crypto.randomUUID(),
@@ -113,28 +119,12 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
             }
           ]);
         }
+        startedAt.current = performance.now();
         setLoading(false);
       });
     }
+    return () => { cancelled = true; };
   }, [isOpen, task]);
-
-  // Timer countdown
-  useEffect(() => {
-    if (!isOpen || isSubmitted || loading) return;
-    const timer = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleSubmitQuiz();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isOpen, isSubmitted, loading]);
-
-  if (!isOpen || !task) return null;
 
   const currentQ = questions[currentIndex];
   const totalQ = questions.length;
@@ -156,6 +146,8 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
   };
 
   const handleSubmitQuiz = () => {
+    if (!task || isSubmitted || loading) return;
+    setElapsed(Math.max(0.01, Math.round((performance.now() - startedAt.current) / 600) / 100));
     const correctCount = calculateScore();
     const pct = Math.round((correctCount / (totalQ || 1)) * 100);
     
@@ -170,6 +162,19 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
     addQuizResult(result);
     setIsSubmitted(true);
   };
+
+  const onTimeout = useEffectEvent(handleSubmitQuiz);
+  useEffect(() => {
+    if (!isOpen || loading || isSubmitted) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, 900 - Math.floor((performance.now() - startedAt.current) / 1000));
+      setTimeLeft(remaining);
+      if (remaining === 0) { window.clearInterval(timer); onTimeout(); }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, loading, isSubmitted]);
+
+  if (!isOpen || !task) return null;
 
   const formatTimer = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -265,6 +270,8 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
                     {tr("Đã Hoàn Thành & Tự Động Ghi Nhận Kết Quả Học Tập")}
                   </div>
                 </div>
+
+                <TimeReportForm key={task.id} task={task} elapsed={elapsed} />
 
                 {/* Question Review Section */}
                 <div className="space-y-4">

@@ -13,7 +13,8 @@ import EssaySetup from '@/components/teacher/EssaySetup';
 import QuestionBank from '@/components/teacher/QuestionBank';
 import { AssignmentForm } from '@/components/teacher/AssignmentForm';
 import { AssignmentManager } from '@/components/teacher/AssignmentManager';
-import { InterventionModal } from '@/components/teacher/InterventionModal';
+import { ClassCalibrationPanel } from '@/components/teacher/ClassCalibrationPanel';
+import { CalibrationWarning } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { fetchQuestionPackages } from '@/lib/api';
 
@@ -26,12 +27,24 @@ export default function Dashboard() {
   const [taskType, setTaskType] = useState<TaskType>('quiz');
   const [pkgCount, setPkgCount] = useState<number | null>(null);
   const router = useRouter();
-  const { loadData } = useStore();
+  const { loadData, refreshCalibration } = useStore();
 
   useEffect(() => {
     loadData();
     fetchQuestionPackages().then(pkgs => setPkgCount(pkgs.length)).catch(() => {});
   }, [loadData, activeTab]);
+
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void refreshCalibration(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      window.clearInterval(timer);
+    };
+  }, [refreshCalibration]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col">
@@ -123,6 +136,8 @@ export default function Dashboard() {
 
         {/* Main Content */}
         <main className="flex-1 min-w-0">
+          <CalibrationWarning />
+          <ClassCalibrationPanel />
           
           {activeTab === 'setup' && (
             <div className="mt-2">
@@ -134,7 +149,7 @@ export default function Dashboard() {
           
           {activeTab === 'saved-tests' && <AssignmentManager />}
           
-          <InterventionModal />
+
         </main>
       </div>
     </div>

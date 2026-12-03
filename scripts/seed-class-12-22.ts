@@ -1,42 +1,68 @@
 /**
- * Dựng lại lịch bài tập demo của lớp 12/22 (ban tự nhiên, 51 học sinh) từ CN 06/09 đến T6 18/09/2026.
- *
- * Chạy lại trước mỗi buổi trình bày để xoá bài giao thử và đưa Workmap về trạng thái ban đầu:
- *   npm run seed:12-22
- *
- * Script XOÁ mọi bài của lớp 12/22 có hạn nộp từ 05/09 đến 19/09 (kèm mục workmap của chúng)
- * rồi giao lại 29 bài của 8 môn. Nhật ký ghi đè (audit_logs) không bị đụng tới.
- *
- * Mục tiêu khi thiết kế số phút:
- * - Hai tuần ~78% quỹ 25 LU (tuần 07-13/09: 19.5 LU, tuần 14-18/09: 18.5 LU).
- * - T2-T4 (07-09/09) mỗi ngày 115/150 phút, chỉ còn 35 phút trống. Bài luận Ngữ văn
- *   giao trực tiếp lúc demo (07/09 -> 09/09, ~115 phút) sẽ vượt 5 LU/ngày,
- *   còn chuyển sang làm nhóm (5 người) thì vừa khít.
- * - Môn xã hội tuần đầu chỉ 3 LU để phần cảnh báo tập trung vào quá tải theo ngày.
- *
- * Mỗi bài: [môn, giáo viên, dạng bài, tên bài, hạn nộp, [[ngày, phút, tên bước], ...]]
- * teacher = null nghĩa là bài của chính tài khoản teacher@school.com (GV Ngữ văn).
+ * Lịch demo 48 học sinh lớp 12/22, 06–18/09/2026. Chạy với npm run seed:12-22.
+ * Workmap lưu phút lý thuyết. Chạy npm run check:seed để kiểm tra tải thực tế.
+ * Chạy lại dọn bài demo cũ, đặt lại Workmap/câu hỏi seed và giữ bài giáo viên tự giao.
+ * Báo cáo thời gian: 12/22 và 11/13. Xem kế hoạch offline: npm run seed:12-22 -- --dry-run.
+ * Sau khi áp ba migration ngày 20261203, dùng --preview để xem ID và số dòng liên quan.
+ * Chỉ dùng --delete-legacy=id1,id2 khi đã xác nhận các ID đó thuộc về seed cũ.
  */
-import { createClient } from '@supabase/supabase-js';
-import { randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { parseEnv } from 'node:util';
 import { getClassRoster } from '../src/lib/class-roster';
+import { calculateQuizDuration, getSecondsPerLevel, MINUTES_PER_LU } from '../src/lib/engine/calculator';
 import { splitIntoGroups } from '../src/lib/engine/group-planner';
 import { getSubjectGroup } from '../src/lib/engine/subject-group';
+import type { ClassTrack, TaskType } from '../src/lib/engine/types';
+import class1222 from './data/kclass-1222.json';
+import class1113 from './data/kclass-1113.json';
+import legacySeed1222 from './data/legacy-seed-1222.json';
 
-const CLASS_ID = '12/22';
-/** Khoảng hạn nộp bị xoá trước khi seed, rộng hơn lịch một ngày mỗi đầu để dọn cả dữ liệu cũ */
-const RESET_FROM = '2026-09-05';
-const RESET_TO = '2026-09-19';
+export const CLASS_ID = class1222.classId;
+export const SEED_TASK_PREFIX = '12220000-';
+const calibrationFixtures = [
+  { ...class1222, track: 'toan-ly-anh' },
+  { ...class1113, track: 'toan-ly-hoa' },
+] satisfies ((typeof class1222 | typeof class1113) & { track: ClassTrack })[];
 
 type Entry = [date: string, minutes: number, stepName: string];
 type ScheduledTask = [
   subject: string,
   teacher: string | null,
-  type: string,
+  type: TaskType,
   title: string,
   deadline: string,
   entries: Entry[],
+  questions?: QuizQuestion[],
 ];
+
+type QuizQuestion = {
+  question_text: string;
+  options: string[];
+  correct_answer: string;
+  level: 'l1' | 'l2';
+};
+
+const urbanisationQuiz = ([
+  ['l1', 'What is urbanisation?', ['An increase in farming', 'An increase in the share of people living in urban areas', 'A decrease in population'], 1],
+  ['l1', 'Which word means “connected with the countryside”?', ['Coastal', 'Urban', 'Rural'], 2],
+  ['l1', 'What is a commuter?', ['A person who regularly travels between home and work', 'A person who builds houses', 'A person who owns a factory'], 0],
+  ['l1', 'Which is an example of public transport?', ['A private car', 'A city bus', 'A personal bicycle'], 1],
+  ['l1', 'Which word refers to the roads, pipes and other basic systems of a city?', ['Population', 'Migration', 'Infrastructure'], 2],
+  ['l2', 'Families move to the city to find work. This is an example of …', ['rural-to-urban migration', 'urban-to-rural migration', 'international tourism'], 0],
+  ['l2', 'Choose the best word: Affordable ___ helps workers live closer to their jobs.', ['traffic', 'housing', 'industry'], 1],
+  ['l2', 'The streets cannot handle the number of cars during rush hour. What problem does this describe?', ['Water shortage', 'Urban renewal', 'Traffic congestion'], 2],
+  ['l2', 'Choose the best word: People were drawn to the city by better job ___.', ['opportunities', 'emissions', 'pollution'], 0],
+  ['l2', 'The city is building more parks. Which benefit is most directly related?', ['More private parking', 'More public green space', 'Fewer public facilities'], 1],
+  ['l2', 'The population grows faster than the supply of homes. Which problem may follow?', ['Empty schools', 'Fewer residents', 'A housing shortage'], 2],
+  ['l2', 'A new train line lets commuters leave their cars at home. What might it help reduce?', ['Road traffic', 'Access to jobs', 'Public transport use'], 0],
+  ['l2', 'The neighbourhood is densely populated. What does this mean?', ['Few people live there', 'Many people live in a small area', 'Most residents work in farming'], 1],
+  ['l2', 'Which situation shows urban sprawl?', ['A town restores an old market', 'Residents plant trees in a park', 'New suburbs spread into surrounding farmland'], 2],
+  ['l2', 'Which change would make a city more walkable?', ['Adding safe pavements and crossings', 'Removing pedestrian crossings', 'Replacing pavements with parking'], 0],
+] satisfies [QuizQuestion['level'], string, string[], number][]).map(([level, question_text, options, answer]) => ({
+  level, question_text, options, correct_answer: options[answer],
+}));
 
 const T = {
   toan: 'Lê Văn Phúc',
@@ -48,25 +74,25 @@ const T = {
   su: 'Huỳnh Văn Sơn',
 };
 
-const SCHEDULE: ScheduledTask[] = [
+export const SCHEDULE: ScheduledTask[] = [
   // ---------- CN 06/09 ----------
   ['Tin học', T.tin, 'short_exercise', 'Bài tập lập trình Python: cấu trúc lặp', '2026-09-07',
     [['2026-09-06', 30, 'Viết và chạy thử 5 bài tập vòng lặp']]],
 
   // ---------- Tuần 07/09 - 13/09 ----------
-  ['Toán', T.toan, 'short_exercise', 'Bài tập Khảo sát hàm số', '2026-09-08',
-    [['2026-09-07', 45, 'Lập bảng biến thiên cho 4 hàm số']]],
+  ['Toán', T.toan, 'project', 'Dự án nhỏ: Khảo sát hàm số từ dữ liệu thực tế', '2026-09-08',
+    [['2026-09-07', 45, 'Mô hình hóa dữ liệu và giải thích bảng biến thiên']]],
   ['Vật lý', T.ly, 'short_exercise', 'Bài tập Dao động điều hòa', '2026-09-08',
-    [['2026-09-07', 40, 'Giải bài tập phương trình dao động']]],
-  ['Tiếng Anh', T.anh, 'short_exercise', 'Unit 2 - Urbanisation: bài tập từ vựng', '2026-09-08',
-    [['2026-09-07', 30, 'Làm bài tập từ vựng Unit 2']]],
+    [['2026-09-07', 42, 'Giải bài tập phương trình dao động']]],
+  ['Tiếng Anh', T.anh, 'quiz', 'Unit 2 - Urbanisation: trắc nghiệm 15 câu', '2026-09-08',
+    [['2026-09-07', calculateQuizDuration(urbanisationQuiz, getSecondsPerLevel('Tiếng Anh')).totalMinutes, 'Làm 15 câu trắc nghiệm từ vựng Unit 2']], urbanisationQuiz],
 
   ['Hóa học', T.hoa, 'short_exercise', 'Bài tập Este - Lipit', '2026-09-09',
-    [['2026-09-08', 45, 'Bài tập danh pháp và tính chất của este']]],
+    [['2026-09-08', 52, 'Bài tập danh pháp và tính chất của este']]],
   ['Sinh học', T.sinh, 'short_exercise', 'Bài tập quy luật di truyền Menđen', '2026-09-09',
-    [['2026-09-08', 40, 'Giải bài tập lai một và hai cặp tính trạng']]],
+    [['2026-09-08', 50, 'Giải bài tập lai một và hai cặp tính trạng']]],
   ['Tin học', T.tin, 'short_exercise', 'Bài tập Python: danh sách và chuỗi', '2026-09-09',
-    [['2026-09-08', 30, 'Viết và chạy thử 4 bài tập']]],
+    [['2026-09-08', 40, 'Viết và chạy thử 4 bài tập']]],
 
   ['Toán', T.toan, 'short_exercise', 'Bài tập Hàm số mũ và logarit', '2026-09-10',
     [['2026-09-09', 25, 'Giải bài tập phương trình mũ']]],
@@ -85,17 +111,17 @@ const SCHEDULE: ScheduledTask[] = [
   ['Sinh học', T.sinh, 'short_exercise', 'Bài tập di truyền quần thể', '2026-09-11',
     [['2026-09-10', 30, 'Giải bài tập cân bằng Hacđi - Vanbec']]],
   ['Tin học', T.tin, 'short_exercise', 'Bài tập Python cơ bản', '2026-09-11',
-    [['2026-09-10', 30, 'Viết 3 chương trình nhỏ']]],
+    [['2026-09-10', 25, 'Viết 3 chương trình nhỏ']]],
 
-  ['Toán', T.toan, 'short_exercise', 'Bài tập Nguyên hàm', '2026-09-12',
-    [['2026-09-11', 60, 'Làm 10 bài nguyên hàm cơ bản']]],
+  ['Toán', T.toan, 'project', 'Dự án nhỏ: Mô hình chuyển động bằng nguyên hàm', '2026-09-12',
+    [['2026-09-11', 45, 'Tìm hàm quãng đường từ vận tốc và kiểm chứng kết quả']]],
 
   ['Sinh học', T.sinh, 'short_exercise', 'Bài tập chương Tiến hóa', '2026-09-14',
     [['2026-09-12', 30, 'Trả lời câu hỏi về bằng chứng tiến hóa']]],
 
   // ---------- Tuần 14/09 - 18/09 ----------
-  ['Toán', T.toan, 'short_exercise', 'Bài tập Tích phân', '2026-09-15',
-    [['2026-09-14', 50, 'Làm 8 bài tích phân cơ bản']]],
+  ['Toán', T.toan, 'project', 'Dự án nhỏ: Ước tính diện tích bằng tích phân', '2026-09-15',
+    [['2026-09-14', 50, 'Dựng mô hình diện tích và giải thích sai số']]],
   ['Vật lý', T.ly, 'short_exercise', 'Bài tập Sóng cơ và sóng âm', '2026-09-15',
     [['2026-09-14', 35, 'Giải bài tập giao thoa sóng']]],
   ['Tiếng Anh', T.anh, 'short_exercise', 'Writing task: A letter of application', '2026-09-15',
@@ -104,7 +130,7 @@ const SCHEDULE: ScheduledTask[] = [
   ['Ngữ văn', null, 'short_exercise', 'Đọc hiểu: Ai đã đặt tên cho dòng sông?', '2026-09-16',
     [['2026-09-15', 45, 'Đọc văn bản và trả lời câu hỏi đọc hiểu']]],
   ['Hóa học', T.hoa, 'short_exercise', 'Bài tập Amin - Amino axit', '2026-09-16',
-    [['2026-09-15', 40, 'Bài toán hỗn hợp amino axit']]],
+    [['2026-09-15', 45, 'Bài toán hỗn hợp amino axit']]],
   ['Sinh học', T.sinh, 'short_exercise', 'Bài tập Sinh thái học', '2026-09-16',
     [['2026-09-15', 35, 'Trả lời câu hỏi về quần xã sinh vật']]],
 
@@ -123,9 +149,9 @@ const SCHEDULE: ScheduledTask[] = [
     [['2026-09-17', 35, 'Hoàn thành 20 câu trong đề cương']]],
 
   ['Sinh học', T.sinh, 'short_exercise', 'Ôn tập giữa kỳ I: Di truyền học', '2026-09-18',
-    [['2026-09-18', 45, 'Hệ thống lại các dạng bài di truyền']]],
+    [['2026-09-18', 70, 'Hệ thống lại và luyện các dạng bài di truyền']]],
   ['Tin học', T.tin, 'short_exercise', 'Bài tập Python: tệp và xử lý dữ liệu', '2026-09-18',
-    [['2026-09-18', 45, 'Đọc, ghi tệp và thống kê dữ liệu']]],
+    [['2026-09-18', 70, 'Đọc, ghi tệp và thống kê dữ liệu']]],
 ];
 
 /** PRNG cố định để mỗi lần seed ra cùng một cách chia nhóm cho bài thuyết trình Vật lý */
@@ -134,83 +160,162 @@ const seededRandom = (seed: number) => () => {
   return seed / 4294967296;
 };
 
-async function main() {
-  process.loadEnvFile('.env.local');
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error('Thiếu NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY trong .env.local');
-  const supabase = createClient(url, key);
+// UUID ổn định dành riêng cho seed, không đụng tới các bài có UUID tạo trong ứng dụng.
+function seedTaskId(subject: string, title: string) {
+  const hex = createHash('sha256').update(JSON.stringify([subject, title])).digest('hex');
+  return `${SEED_TASK_PREFIX}${hex.slice(0, 4)}-8${hex.slice(4, 7)}-a${hex.slice(7, 10)}-${hex.slice(10, 22)}`;
+}
 
-  const roster = getClassRoster(CLASS_ID);
-  if (!roster) throw new Error(`Chưa có danh sách lớp ${CLASS_ID}`);
+const roster = getClassRoster(CLASS_ID);
+if (!roster) throw new Error(`Chưa có danh sách lớp ${CLASS_ID}`);
 
-  const { data: oldTasks, error: findError } = await supabase
-    .from('tasks')
-    .select('id')
-    .eq('class_id', CLASS_ID)
-    .gte('deadline', RESET_FROM)
-    .lte('deadline', RESET_TO);
-  if (findError) throw findError;
-
-  const oldIds = (oldTasks ?? []).map(t => t.id);
-  if (oldIds.length > 0) {
-    // Xoá mục workmap trước phòng khi khoá ngoại chưa đặt ON DELETE CASCADE
-    const { error: wmError } = await supabase.from('workmap_entries').delete().in('task_id', oldIds);
-    if (wmError) throw wmError;
-    const { error: delError } = await supabase.from('tasks').delete().in('id', oldIds);
-    if (delError) throw delError;
-  }
-  console.log(`Đã xoá ${oldIds.length} bài cũ của lớp ${CLASS_ID} (hạn nộp ${RESET_FROM} → ${RESET_TO}).`);
-
-  let hasNewColumns = true;
-  let totalMinutes = 0;
-
-  for (const [subject, teacher, type, title, deadline, entries] of SCHEDULE) {
-    const isGroup = type === 'presentation_group';
-    const task: Record<string, unknown> = {
-      id: randomUUID(),
-      title,
-      type,
+const seededSchedule = SCHEDULE.map(([subject, teacher, type, title, deadline, entries, questions = []]) => {
+  const id = seedTaskId(subject, title);
+  const isGroup = type === 'presentation_group';
+  return {
+    task: {
+      id, title, type, deadline,
       class_id: CLASS_ID,
       subject_id: subject,
-      deadline,
       is_group: isGroup,
+      is_optional: false,
       teacher_name: teacher,
       student_groups: isGroup ? splitIntoGroups(roster.students, 5, seededRandom(1222)) : null,
-    };
+    },
+    entries: entries.map(([date, minutes, step_name]) => ({
+      task_id: id,
+      date,
+      minutes,
+      lu: minutes / MINUTES_PER_LU,
+      subject_group: getSubjectGroup(subject),
+      step_name,
+    })),
+    questions: questions.map(question => ({ ...question, task_id: id })),
+  };
+});
 
-    let { error } = await supabase.from('tasks').insert(hasNewColumns ? task : stripNewColumns(task));
-    if (error && hasNewColumns && /column|schema cache/i.test(error.message)) {
-      console.warn('⚠ Bảng tasks chưa có cột teacher_name/student_groups — hãy chạy migration mới. Tạm seed không kèm hai cột này.');
-      hasNewColumns = false;
-      ({ error } = await supabase.from('tasks').insert(stripNewColumns(task)));
+export const SEED_ROWS = {
+  class_settings: calibrationFixtures.map(({ classId, track }) => ({ class_id: classId, track })),
+  time_reports: calibrationFixtures.flatMap(({ classId, assignments }) =>
+    assignments.flatMap(({ subject, topic, theoryMinutes, reports }) =>
+      reports.map(({ student, minutes }) => ({
+        class_id: classId,
+        subject_id: subject,
+        task_key: `import:${subject}:${topic}`,
+        task_id: null,
+        task_title: topic,
+        student_name: student,
+        theory_minutes: theoryMinutes,
+        actual_minutes: minutes,
+      })))),
+  tasks: seededSchedule.map(({ task }) => task),
+  workmap_entries: seededSchedule.flatMap(({ entries }) => entries),
+  questions: seededSchedule.flatMap(({ questions }) => questions),
+};
+
+type SeedTaskIdentity = Pick<(typeof SEED_ROWS.tasks)[number], 'id' | 'class_id' | 'subject_id' | 'title' | 'deadline' | 'teacher_name'>;
+const currentSeedIds = new Set(SEED_ROWS.tasks.map(task => task.id));
+// The old Literature demo row for teacher@school.com stored a null teacher_name.
+const legacySignatures = new Set(legacySeed1222.map(row => JSON.stringify(row)));
+const seedUuid = new RegExp(`^${SEED_TASK_PREFIX}[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$`);
+const legacyUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+export function isLegacyCandidate(task: SeedTaskIdentity) {
+  return task.class_id === CLASS_ID && legacyUuid.test(task.id)
+    && legacySignatures.has(JSON.stringify([task.subject_id, task.title, task.deadline, task.teacher_name]));
+}
+
+export function isStaleSeedTask(task: SeedTaskIdentity, approvedLegacyIds: ReadonlySet<string> = new Set()) {
+  if (task.class_id !== CLASS_ID || currentSeedIds.has(task.id)) return false;
+  return seedUuid.test(task.id) || (approvedLegacyIds.has(task.id) && isLegacyCandidate(task));
+}
+
+function printSeedPlan() {
+  console.log(`Dry run (offline). Automatically delete stale reserved UUIDv8 tasks (${SEED_TASK_PREFIX}*) in ${CLASS_ID} not in the upsert list.`);
+  console.log('Legacy metadata matches are only candidates. Use --preview to see IDs and child counts, then --delete-legacy=id1,id2 to approve exact IDs.');
+  console.table(legacySeed1222.map(([subject_id, title, deadline, teacher_name]) => ({ subject_id, title, deadline, teacher_name })));
+  console.log('Delete existing workmap_entries and questions by task_id for stale and current seed tasks.');
+  console.log(`Upsert ${SEED_ROWS.tasks.length} tasks by ID:`);
+  console.table(SEED_ROWS.tasks.map(({ id, subject_id, title, deadline }) => ({ id, subject_id, title, deadline })));
+  console.log(`Insert ${SEED_ROWS.workmap_entries.length} workmap_entries and ${SEED_ROWS.questions.length} questions.`);
+  console.log('Upsert class settings and imported reports:');
+  console.table(SEED_ROWS.class_settings.map(settings => ({
+    ...settings, time_reports: SEED_ROWS.time_reports.filter(row => row.class_id === settings.class_id).length,
+  })));
+}
+
+async function main() {
+  const flags = process.argv.slice(2);
+  const preview = flags.includes('--preview');
+  const dryRun = flags.includes('--dry-run');
+  const deleteFlags = flags.filter(flag => flag.startsWith('--delete-legacy='));
+  if (flags.some(flag => flag !== '--preview' && flag !== '--dry-run' && !deleteFlags.includes(flag))
+    || deleteFlags.length > 1 || (preview && dryRun) || (deleteFlags.length && (preview || dryRun))) {
+    throw new Error('Usage: npm run seed:12-22 -- [--dry-run | --preview | --delete-legacy=id1,id2]');
+  }
+  const approvedIds = new Set(deleteFlags.length ? deleteFlags[0].slice('--delete-legacy='.length).split(',') : []);
+  if ([...approvedIds].some(id => !legacyUuid.test(id))) throw new Error('Pass exact legacy UUIDv4 IDs from --preview.');
+  if (dryRun) return printSeedPlan();
+
+  const env = existsSync('.env.local') ? parseEnv(readFileSync('.env.local', 'utf8')) : {};
+  const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!key) throw new Error('Thiếu SUPABASE_SERVICE_ROLE_KEY trong .env.local');
+  if (!url) throw new Error('Thiếu NEXT_PUBLIC_SUPABASE_URL trong .env.local');
+  const { createClient } = await import('@supabase/supabase-js');
+  const supabase = createClient(url, key);
+
+  const targets: SeedTaskIdentity[] = [];
+  if (preview || approvedIds.size) {
+    let afterId: string | undefined;
+    for (;;) {
+      const query = supabase.from('tasks')
+        .select('id,class_id,subject_id,title,deadline,teacher_name')
+        .eq('class_id', CLASS_ID)
+        .order('id').limit(100);
+      if (approvedIds.size) query.in('id', [...approvedIds]);
+      const { data, error } = await (afterId ? query.gt('id', afterId) : query);
+      if (error) throw new Error(`tasks lookup: ${error.message}`);
+      if (!data.length) break;
+      targets.push(...data.filter(task => preview
+        ? isLegacyCandidate(task) || isStaleSeedTask(task) || currentSeedIds.has(task.id)
+        : isStaleSeedTask(task, approvedIds)));
+      afterId = data[data.length - 1].id;
     }
-    if (error) throw new Error(`Không tạo được bài "${title}": ${error.message}`);
-
-    const { error: entryError } = await supabase.from('workmap_entries').insert(
-      entries.map(([date, minutes, stepName]) => ({
-        task_id: task.id,
-        date,
-        minutes,
-        lu: minutes / 30,
-        subject_group: getSubjectGroup(subject),
-        step_name: stepName,
-      }))
-    );
-    if (entryError) throw new Error(`Không xếp được lịch cho "${title}": ${entryError.message}`);
-    totalMinutes += entries.reduce((sum, [, minutes]) => sum + minutes, 0);
   }
 
-  const subjects = new Set(SCHEDULE.map(([subject]) => subject));
-  console.log(`Đã giao ${SCHEDULE.length} bài, ${subjects.size} môn (${[...subjects].join(', ')}), tổng ${totalMinutes / 30} LU.`);
+  if (preview) {
+    const children = ['workmap_entries', 'questions', 'time_reports', 'test15_configs', 'test15_practice_tests'] as const;
+    console.log('Read-only preview. Legacy candidates are not deleted unless their exact IDs are approved.');
+    console.log('Task deletion cascades to test15 rows and clears the task_id on time reports. Reset only replaces Workmap and questions.');
+    const rows = [];
+    for (const task of targets) {
+      const reset = currentSeedIds.has(task.id);
+      const counts = await Promise.all(children.map(async table => {
+        if (reset && table !== 'workmap_entries' && table !== 'questions') return [table, 0];
+        const { count, error } = await supabase.from(table).select('*', { head: true, count: 'exact' }).eq('task_id', task.id);
+        if (error || count === null) throw new Error(`${table} count for ${task.id}: ${error?.message ?? 'count unavailable'}`);
+        return [table, count];
+      }));
+      rows.push({ ...task, action: reset ? 'reset children' : isLegacyCandidate(task) ? 'legacy candidate' : 'delete stale seed', ...Object.fromEntries(counts) });
+    }
+    console.table(rows);
+    return;
+  }
+
+  const matched = new Set(targets.map(task => task.id));
+  const unmatched = [...approvedIds].filter(id => !matched.has(id));
+  if (unmatched.length) throw new Error(`Not current legacy candidates: ${unmatched.join(', ')}. No changes made.`);
+  const { data: deleted, error } = await supabase.rpc('reseed_class_12_22', {
+    payload: { ...SEED_ROWS, approved_legacy: targets },
+  });
+  if (error) throw new Error(`reseed_class_12_22: ${error.message} (requires 20261203110000_seed_class_12_22.sql)`);
+  console.log(`Đã dọn ${deleted} bài demo cũ và seed ${SEED_ROWS.tasks.length} bài lớp ${CLASS_ID}, ${SEED_ROWS.time_reports.length} báo cáo thời gian cho hai lớp.`);
 }
 
-function stripNewColumns(task: Record<string, unknown>) {
-  const { teacher_name: _t, student_groups: _g, ...rest } = task;
-  return rest;
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(err => {
+    console.error('Seed thất bại:', err.message ?? err);
+    process.exitCode = 1;
+  });
 }
-
-main().catch(err => {
-  console.error('Seed thất bại:', err.message ?? err);
-  process.exit(1);
-});

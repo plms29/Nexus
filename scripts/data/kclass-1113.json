@@ -1,0 +1,817 @@
+{
+ "classId": "11/13",
+ "roster": [
+  "Nguyễn Hữu Duy An",
+  "Dương Lê Hoàng Anh",
+  "Lê Nguyễn Bảo Châu",
+  "Văn Hà Quỳnh Chi",
+  "Lê Tự Đạt",
+  "Lê Thanh Hà",
+  "Trương Đoàn Nhật Hà",
+  "Hoàng Bảo Hân",
+  "Võ Minh Hiếu",
+  "Lê Minh Hoàng",
+  "Nguyễn Quốc Minh Huy",
+  "Dương Trần Quốc Khánh",
+  "Hồ Long Khánh",
+  "Trần Đình Nam Khánh",
+  "Trần Huy Khánh",
+  "Trần Tuấn Kiệt",
+  "Đặng Như Thiên Kim",
+  "Khuất Hoàng Thiên Kim",
+  "Nguyễn Thị Ngọc Kim",
+  "Vũ Từ Ngọc Linh",
+  "Đặng Phước Lộc",
+  "Lê Công Mẫn",
+  "Nguyễn Nguyên Minh",
+  "Lê Hải My",
+  "Nguyễn Châu Thảo Nguyên",
+  "Nguyễn Ngọc Anh Nguyên",
+  "Nguyễn Phú Phúc Nguyên",
+  "Lê Nguyễn Minh Nguyệt",
+  "Dương Phú Nhân",
+  "Trần Việt Nhân",
+  "Mai Hải Uyên",
+  "Lê Nguyễn Phương",
+  "Phùng Hoàng Quân",
+  "Huỳnh Đức Bảo Tân",
+  "Lê Hồ Nam Thắng",
+  "Lưu Dương Gia Thịnh",
+  "Trương Hà Anh Thư",
+  "Võ Minh Bảo Thư",
+  "Phạm Ngọc Khánh Thy",
+  "Dương Ngọc Bửu Trân",
+  "Lê Tuyết Trinh",
+  "Phạm Nguyễn Trần Trung",
+  "Lê Bá Hoàng Tú",
+  "Phạm Ngọc Thanh Tuấn",
+  "Hoàng Ngọc Tường",
+  "Đỗ Lê Hoài Vĩ"
+ ],
+ "assignments": [
+  {
+   "subject": "Toán",
+   "topic": "Cấp số cộng",
+   "theoryMinutes": 45,
+   "reports": [
+    {
+     "student": "Nguyễn Hữu Duy An",
+     "minutes": 35.7
+    },
+    {
+     "student": "Dương Lê Hoàng Anh",
+     "minutes": 36.4
+    },
+    {
+     "student": "Lê Nguyễn Bảo Châu",
+     "minutes": 39.3
+    },
+    {
+     "student": "Văn Hà Quỳnh Chi",
+     "minutes": 34.9
+    },
+    {
+     "student": "Lê Tự Đạt",
+     "minutes": 39.3
+    },
+    {
+     "student": "Lê Thanh Hà",
+     "minutes": 45.9
+    },
+    {
+     "student": "Trương Đoàn Nhật Hà",
+     "minutes": 33.7
+    },
+    {
+     "student": "Hoàng Bảo Hân",
+     "minutes": 40.4
+    },
+    {
+     "student": "Võ Minh Hiếu",
+     "minutes": 35.2
+    },
+    {
+     "student": "Lê Minh Hoàng",
+     "minutes": 37.3
+    },
+    {
+     "student": "Nguyễn Quốc Minh Huy",
+     "minutes": 39.7
+    },
+    {
+     "student": "Dương Trần Quốc Khánh",
+     "minutes": 32.9
+    },
+    {
+     "student": "Hồ Long Khánh",
+     "minutes": 40.1
+    },
+    {
+     "student": "Trần Đình Nam Khánh",
+     "minutes": 39.6
+    },
+    {
+     "student": "Trần Huy Khánh",
+     "minutes": 42.7
+    },
+    {
+     "student": "Trần Tuấn Kiệt",
+     "minutes": 34.7
+    },
+    {
+     "student": "Đặng Như Thiên Kim",
+     "minutes": 37.6
+    },
+    {
+     "student": "Khuất Hoàng Thiên Kim",
+     "minutes": 43.5
+    },
+    {
+     "student": "Nguyễn Thị Ngọc Kim",
+     "minutes": 37.6
+    },
+    {
+     "student": "Vũ Từ Ngọc Linh",
+     "minutes": 41.2
+    },
+    {
+     "student": "Đặng Phước Lộc",
+     "minutes": 38.5
+    },
+    {
+     "student": "Lê Công Mẫn",
+     "minutes": 36.7
+    },
+    {
+     "student": "Nguyễn Nguyên Minh",
+     "minutes": 39.5
+    },
+    {
+     "student": "Lê Hải My",
+     "minutes": 47.3
+    },
+    {
+     "student": "Nguyễn Châu Thảo Nguyên",
+     "minutes": 37.0
+    },
+    {
+     "student": "Nguyễn Ngọc Anh Nguyên",
+     "minutes": 39.0
+    },
+    {
+     "student": "Nguyễn Phú Phúc Nguyên",
+     "minutes": 43.9
+    },
+    {
+     "student": "Lê Nguyễn Minh Nguyệt",
+     "minutes": 35.0
+    },
+    {
+     "student": "Dương Phú Nhân",
+     "minutes": 45.8
+    },
+    {
+     "student": "Trần Việt Nhân",
+     "minutes": 41.9
+    },
+    {
+     "student": "Mai Hải Uyên",
+     "minutes": 48.5
+    },
+    {
+     "student": "Lê Nguyễn Phương",
+     "minutes": 38.7
+    },
+    {
+     "student": "Phùng Hoàng Quân",
+     "minutes": 39.2
+    },
+    {
+     "student": "Huỳnh Đức Bảo Tân",
+     "minutes": 47.3
+    },
+    {
+     "student": "Lê Hồ Nam Thắng",
+     "minutes": 42.4
+    },
+    {
+     "student": "Lưu Dương Gia Thịnh",
+     "minutes": 39.6
+    },
+    {
+     "student": "Trương Hà Anh Thư",
+     "minutes": 47.0
+    },
+    {
+     "student": "Võ Minh Bảo Thư",
+     "minutes": 37.8
+    },
+    {
+     "student": "Phạm Ngọc Khánh Thy",
+     "minutes": 45.9
+    },
+    {
+     "student": "Dương Ngọc Bửu Trân",
+     "minutes": 46.6
+    },
+    {
+     "student": "Lê Tuyết Trinh",
+     "minutes": 42.8
+    },
+    {
+     "student": "Phạm Nguyễn Trần Trung",
+     "minutes": 41.4
+    },
+    {
+     "student": "Lê Bá Hoàng Tú",
+     "minutes": 37.8
+    },
+    {
+     "student": "Phạm Ngọc Thanh Tuấn",
+     "minutes": 43.2
+    },
+    {
+     "student": "Hoàng Ngọc Tường",
+     "minutes": 38.2
+    },
+    {
+     "student": "Đỗ Lê Hoài Vĩ",
+     "minutes": 41.5
+    }
+   ]
+  },
+  {
+   "subject": "Toán",
+   "topic": "Cấp số nhân",
+   "theoryMinutes": 45,
+   "reports": [
+    {
+     "student": "Nguyễn Hữu Duy An",
+     "minutes": 37.8
+    },
+    {
+     "student": "Dương Lê Hoàng Anh",
+     "minutes": 33.7
+    },
+    {
+     "student": "Lê Nguyễn Bảo Châu",
+     "minutes": 38.7
+    },
+    {
+     "student": "Văn Hà Quỳnh Chi",
+     "minutes": 36.0
+    },
+    {
+     "student": "Lê Tự Đạt",
+     "minutes": 39.0
+    },
+    {
+     "student": "Lê Thanh Hà",
+     "minutes": 47.2
+    },
+    {
+     "student": "Trương Đoàn Nhật Hà",
+     "minutes": 35.5
+    },
+    {
+     "student": "Hoàng Bảo Hân",
+     "minutes": 42.1
+    },
+    {
+     "student": "Võ Minh Hiếu",
+     "minutes": 37.0
+    },
+    {
+     "student": "Lê Minh Hoàng",
+     "minutes": 36.2
+    },
+    {
+     "student": "Nguyễn Quốc Minh Huy",
+     "minutes": 43.1
+    },
+    {
+     "student": "Dương Trần Quốc Khánh",
+     "minutes": 35.7
+    },
+    {
+     "student": "Hồ Long Khánh",
+     "minutes": 41.7
+    },
+    {
+     "student": "Trần Đình Nam Khánh",
+     "minutes": 38.6
+    },
+    {
+     "student": "Trần Huy Khánh",
+     "minutes": 42.2
+    },
+    {
+     "student": "Trần Tuấn Kiệt",
+     "minutes": 35.7
+    },
+    {
+     "student": "Đặng Như Thiên Kim",
+     "minutes": 33.8
+    },
+    {
+     "student": "Khuất Hoàng Thiên Kim",
+     "minutes": 46.7
+    },
+    {
+     "student": "Nguyễn Thị Ngọc Kim",
+     "minutes": 34.0
+    },
+    {
+     "student": "Vũ Từ Ngọc Linh",
+     "minutes": 43.2
+    },
+    {
+     "student": "Đặng Phước Lộc",
+     "minutes": 43.1
+    },
+    {
+     "student": "Lê Công Mẫn",
+     "minutes": 37.5
+    },
+    {
+     "student": "Nguyễn Nguyên Minh",
+     "minutes": 38.6
+    },
+    {
+     "student": "Lê Hải My",
+     "minutes": 44.7
+    },
+    {
+     "student": "Nguyễn Châu Thảo Nguyên",
+     "minutes": 34.9
+    },
+    {
+     "student": "Nguyễn Ngọc Anh Nguyên",
+     "minutes": 39.3
+    },
+    {
+     "student": "Nguyễn Phú Phúc Nguyên",
+     "minutes": 48.8
+    },
+    {
+     "student": "Lê Nguyễn Minh Nguyệt",
+     "minutes": 34.4
+    },
+    {
+     "student": "Dương Phú Nhân",
+     "minutes": 47.0
+    },
+    {
+     "student": "Trần Việt Nhân",
+     "minutes": 41.3
+    },
+    {
+     "student": "Mai Hải Uyên",
+     "minutes": 48.2
+    },
+    {
+     "student": "Lê Nguyễn Phương",
+     "minutes": 40.1
+    },
+    {
+     "student": "Phùng Hoàng Quân",
+     "minutes": 38.9
+    },
+    {
+     "student": "Huỳnh Đức Bảo Tân",
+     "minutes": 45.4
+    },
+    {
+     "student": "Lê Hồ Nam Thắng",
+     "minutes": 42.8
+    },
+    {
+     "student": "Lưu Dương Gia Thịnh",
+     "minutes": 42.0
+    },
+    {
+     "student": "Trương Hà Anh Thư",
+     "minutes": 48.6
+    },
+    {
+     "student": "Võ Minh Bảo Thư",
+     "minutes": 36.9
+    },
+    {
+     "student": "Phạm Ngọc Khánh Thy",
+     "minutes": 44.9
+    },
+    {
+     "student": "Dương Ngọc Bửu Trân",
+     "minutes": 48.8
+    },
+    {
+     "student": "Lê Tuyết Trinh",
+     "minutes": 39.7
+    },
+    {
+     "student": "Phạm Nguyễn Trần Trung",
+     "minutes": 42.2
+    },
+    {
+     "student": "Lê Bá Hoàng Tú",
+     "minutes": 38.4
+    },
+    {
+     "student": "Phạm Ngọc Thanh Tuấn",
+     "minutes": 44.9
+    },
+    {
+     "student": "Hoàng Ngọc Tường",
+     "minutes": 39.9
+    },
+    {
+     "student": "Đỗ Lê Hoài Vĩ",
+     "minutes": 41.6
+    }
+   ]
+  },
+  {
+   "subject": "Tiếng Anh",
+   "topic": "English Test 1 (Unit 3)",
+   "theoryMinutes": 35,
+   "reports": [
+    {
+     "student": "Nguyễn Hữu Duy An",
+     "minutes": 45.3
+    },
+    {
+     "student": "Dương Lê Hoàng Anh",
+     "minutes": 41.2
+    },
+    {
+     "student": "Lê Nguyễn Bảo Châu",
+     "minutes": 50.1
+    },
+    {
+     "student": "Văn Hà Quỳnh Chi",
+     "minutes": 34.6
+    },
+    {
+     "student": "Lê Tự Đạt",
+     "minutes": 34.6
+    },
+    {
+     "student": "Lê Thanh Hà",
+     "minutes": 37.6
+    },
+    {
+     "student": "Trương Đoàn Nhật Hà",
+     "minutes": 37.4
+    },
+    {
+     "student": "Hoàng Bảo Hân",
+     "minutes": 34.0
+    },
+    {
+     "student": "Võ Minh Hiếu",
+     "minutes": 34.7
+    },
+    {
+     "student": "Lê Minh Hoàng",
+     "minutes": 37.9
+    },
+    {
+     "student": "Nguyễn Quốc Minh Huy",
+     "minutes": 42.6
+    },
+    {
+     "student": "Dương Trần Quốc Khánh",
+     "minutes": 50.0
+    },
+    {
+     "student": "Hồ Long Khánh",
+     "minutes": 39.0
+    },
+    {
+     "student": "Trần Đình Nam Khánh",
+     "minutes": 38.8
+    },
+    {
+     "student": "Trần Huy Khánh",
+     "minutes": 41.9
+    },
+    {
+     "student": "Trần Tuấn Kiệt",
+     "minutes": 41.6
+    },
+    {
+     "student": "Đặng Như Thiên Kim",
+     "minutes": 38.6
+    },
+    {
+     "student": "Khuất Hoàng Thiên Kim",
+     "minutes": 38.9
+    },
+    {
+     "student": "Nguyễn Thị Ngọc Kim",
+     "minutes": 40.9
+    },
+    {
+     "student": "Vũ Từ Ngọc Linh",
+     "minutes": 38.9
+    },
+    {
+     "student": "Đặng Phước Lộc",
+     "minutes": 44.5
+    },
+    {
+     "student": "Lê Công Mẫn",
+     "minutes": 34.6
+    },
+    {
+     "student": "Nguyễn Nguyên Minh",
+     "minutes": 46.0
+    },
+    {
+     "student": "Lê Hải My",
+     "minutes": 45.2
+    },
+    {
+     "student": "Nguyễn Châu Thảo Nguyên",
+     "minutes": 41.0
+    },
+    {
+     "student": "Nguyễn Ngọc Anh Nguyên",
+     "minutes": 44.4
+    },
+    {
+     "student": "Nguyễn Phú Phúc Nguyên",
+     "minutes": 49.9
+    },
+    {
+     "student": "Lê Nguyễn Minh Nguyệt",
+     "minutes": 41.7
+    },
+    {
+     "student": "Dương Phú Nhân",
+     "minutes": 40.8
+    },
+    {
+     "student": "Trần Việt Nhân",
+     "minutes": 44.6
+    },
+    {
+     "student": "Mai Hải Uyên",
+     "minutes": 46.2
+    },
+    {
+     "student": "Lê Nguyễn Phương",
+     "minutes": 41.0
+    },
+    {
+     "student": "Phùng Hoàng Quân",
+     "minutes": 38.9
+    },
+    {
+     "student": "Huỳnh Đức Bảo Tân",
+     "minutes": 49.6
+    },
+    {
+     "student": "Lê Hồ Nam Thắng",
+     "minutes": 36.6
+    },
+    {
+     "student": "Lưu Dương Gia Thịnh",
+     "minutes": 41.7
+    },
+    {
+     "student": "Trương Hà Anh Thư",
+     "minutes": 40.6
+    },
+    {
+     "student": "Võ Minh Bảo Thư",
+     "minutes": 38.6
+    },
+    {
+     "student": "Phạm Ngọc Khánh Thy",
+     "minutes": 35.1
+    },
+    {
+     "student": "Dương Ngọc Bửu Trân",
+     "minutes": 48.0
+    },
+    {
+     "student": "Lê Tuyết Trinh",
+     "minutes": 48.6
+    },
+    {
+     "student": "Phạm Nguyễn Trần Trung",
+     "minutes": 49.7
+    },
+    {
+     "student": "Lê Bá Hoàng Tú",
+     "minutes": 50.1
+    },
+    {
+     "student": "Phạm Ngọc Thanh Tuấn",
+     "minutes": 41.9
+    },
+    {
+     "student": "Hoàng Ngọc Tường",
+     "minutes": 43.9
+    },
+    {
+     "student": "Đỗ Lê Hoài Vĩ",
+     "minutes": 38.4
+    }
+   ]
+  },
+  {
+   "subject": "Tiếng Anh",
+   "topic": "English Test 2 (Unit 4)",
+   "theoryMinutes": 35,
+   "reports": [
+    {
+     "student": "Nguyễn Hữu Duy An",
+     "minutes": 46.7
+    },
+    {
+     "student": "Dương Lê Hoàng Anh",
+     "minutes": 42.0
+    },
+    {
+     "student": "Lê Nguyễn Bảo Châu",
+     "minutes": 46.0
+    },
+    {
+     "student": "Văn Hà Quỳnh Chi",
+     "minutes": 37.4
+    },
+    {
+     "student": "Lê Tự Đạt",
+     "minutes": 37.7
+    },
+    {
+     "student": "Lê Thanh Hà",
+     "minutes": 35.0
+    },
+    {
+     "student": "Trương Đoàn Nhật Hà",
+     "minutes": 34.4
+    },
+    {
+     "student": "Hoàng Bảo Hân",
+     "minutes": 37.0
+    },
+    {
+     "student": "Võ Minh Hiếu",
+     "minutes": 34.0
+    },
+    {
+     "student": "Lê Minh Hoàng",
+     "minutes": 37.3
+    },
+    {
+     "student": "Nguyễn Quốc Minh Huy",
+     "minutes": 42.4
+    },
+    {
+     "student": "Dương Trần Quốc Khánh",
+     "minutes": 47.6
+    },
+    {
+     "student": "Hồ Long Khánh",
+     "minutes": 42.0
+    },
+    {
+     "student": "Trần Đình Nam Khánh",
+     "minutes": 42.2
+    },
+    {
+     "student": "Trần Huy Khánh",
+     "minutes": 40.5
+    },
+    {
+     "student": "Trần Tuấn Kiệt",
+     "minutes": 42.4
+    },
+    {
+     "student": "Đặng Như Thiên Kim",
+     "minutes": 40.6
+    },
+    {
+     "student": "Khuất Hoàng Thiên Kim",
+     "minutes": 43.0
+    },
+    {
+     "student": "Nguyễn Thị Ngọc Kim",
+     "minutes": 40.6
+    },
+    {
+     "student": "Vũ Từ Ngọc Linh",
+     "minutes": 43.1
+    },
+    {
+     "student": "Đặng Phước Lộc",
+     "minutes": 49.3
+    },
+    {
+     "student": "Lê Công Mẫn",
+     "minutes": 38.6
+    },
+    {
+     "student": "Nguyễn Nguyên Minh",
+     "minutes": 49.4
+    },
+    {
+     "student": "Lê Hải My",
+     "minutes": 47.1
+    },
+    {
+     "student": "Nguyễn Châu Thảo Nguyên",
+     "minutes": 42.7
+    },
+    {
+     "student": "Nguyễn Ngọc Anh Nguyên",
+     "minutes": 47.3
+    },
+    {
+     "student": "Nguyễn Phú Phúc Nguyên",
+     "minutes": 47.9
+    },
+    {
+     "student": "Lê Nguyễn Minh Nguyệt",
+     "minutes": 39.0
+    },
+    {
+     "student": "Dương Phú Nhân",
+     "minutes": 41.3
+    },
+    {
+     "student": "Trần Việt Nhân",
+     "minutes": 50.5
+    },
+    {
+     "student": "Mai Hải Uyên",
+     "minutes": 44.0
+    },
+    {
+     "student": "Lê Nguyễn Phương",
+     "minutes": 43.5
+    },
+    {
+     "student": "Phùng Hoàng Quân",
+     "minutes": 41.7
+    },
+    {
+     "student": "Huỳnh Đức Bảo Tân",
+     "minutes": 44.5
+    },
+    {
+     "student": "Lê Hồ Nam Thắng",
+     "minutes": 35.1
+    },
+    {
+     "student": "Lưu Dương Gia Thịnh",
+     "minutes": 39.1
+    },
+    {
+     "student": "Trương Hà Anh Thư",
+     "minutes": 39.7
+    },
+    {
+     "student": "Võ Minh Bảo Thư",
+     "minutes": 41.2
+    },
+    {
+     "student": "Phạm Ngọc Khánh Thy",
+     "minutes": 39.0
+    },
+    {
+     "student": "Dương Ngọc Bửu Trân",
+     "minutes": 48.9
+    },
+    {
+     "student": "Lê Tuyết Trinh",
+     "minutes": 44.3
+    },
+    {
+     "student": "Phạm Nguyễn Trần Trung",
+     "minutes": 45.1
+    },
+    {
+     "student": "Lê Bá Hoàng Tú",
+     "minutes": 45.0
+    },
+    {
+     "student": "Phạm Ngọc Thanh Tuấn",
+     "minutes": 40.9
+    },
+    {
+     "student": "Hoàng Ngọc Tường",
+     "minutes": 47.4
+    },
+    {
+     "student": "Đỗ Lê Hoài Vĩ",
+     "minutes": 41.8
+    }
+   ]
+  }
+ ]
+}
