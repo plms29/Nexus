@@ -1,0 +1,852 @@
+{
+ "classId": "12/22",
+ "source": "K class data 1222.xlsx",
+ "assignments": [
+  {
+   "subject": "Toán",
+   "topic": "Oxyz",
+   "theoryMinutes": 35,
+   "reports": [
+    {
+     "student": "Bảo An",
+     "minutes": 36.6
+    },
+    {
+     "student": "Hà An",
+     "minutes": 34.8
+    },
+    {
+     "student": "Bảo Anh",
+     "minutes": 34.3
+    },
+    {
+     "student": "Gia Bảo",
+     "minutes": 32.9
+    },
+    {
+     "student": "Liên Chi",
+     "minutes": 39.4
+    },
+    {
+     "student": "Bảo Châu",
+     "minutes": 36.5
+    },
+    {
+     "student": "Thiên Di",
+     "minutes": 51.6
+    },
+    {
+     "student": "Kỳ Duyên",
+     "minutes": 34.5
+    },
+    {
+     "student": "Ánh Dương",
+     "minutes": 33.0
+    },
+    {
+     "student": "Khắc Hiếu",
+     "minutes": 32.0
+    },
+    {
+     "student": "Hoàng Minh Hiếu",
+     "minutes": 34.5
+    },
+    {
+     "student": "Nguyễn Phan Minh Hiếu",
+     "minutes": 33.6
+    },
+    {
+     "student": "Đức Hoàng",
+     "minutes": 32.4
+    },
+    {
+     "student": "Gia Huy",
+     "minutes": 39.3
+    },
+    {
+     "student": "Đoàn Phạm Nhật Huy",
+     "minutes": 37.6
+    },
+    {
+     "student": "Hồ Nhật Huy",
+     "minutes": 39.3
+    },
+    {
+     "student": "Hữu Huân",
+     "minutes": 37.3
+    },
+    {
+     "student": "Đức Hải",
+     "minutes": 39.1
+    },
+    {
+     "student": "Trung Hải",
+     "minutes": 36.6
+    },
+    {
+     "student": "Bảo Khanh",
+     "minutes": 39.8
+    },
+    {
+     "student": "Minh Khoa",
+     "minutes": 33.1
+    },
+    {
+     "student": "Phúc Khánh",
+     "minutes": 50.9
+    },
+    {
+     "student": "Nam Khánh",
+     "minutes": 37.5
+    },
+    {
+     "student": "Phú Khánh",
+     "minutes": 37.6
+    },
+    {
+     "student": "Trần Gia Linh",
+     "minutes": 39.2
+    },
+    {
+     "student": "Trần Vũ Gia Linh",
+     "minutes": 54.5
+    },
+    {
+     "student": "Thùy Linh",
+     "minutes": 39.6
+    },
+    {
+     "student": "Trí Minh",
+     "minutes": 36.9
+    },
+    {
+     "student": "Hoàng Nguyên",
+     "minutes": 53.5
+    },
+    {
+     "student": "Hạnh Nguyên",
+     "minutes": 54.7
+    },
+    {
+     "student": "Bảo Ngọc",
+     "minutes": 34.6
+    },
+    {
+     "student": "Thùy Nhi",
+     "minutes": 37.3
+    },
+    {
+     "student": "Thanh Nhã",
+     "minutes": 33.0
+    },
+    {
+     "student": "Gia Như",
+     "minutes": 32.3
+    },
+    {
+     "student": "Hoàng Oanh",
+     "minutes": 34.9
+    },
+    {
+     "student": "Hồng Phúc",
+     "minutes": 32.2
+    },
+    {
+     "student": "Khánh Phương",
+     "minutes": 37.9
+    },
+    {
+     "student": "Uyên Phương",
+     "minutes": 54.6
+    },
+    {
+     "student": "Đan Quỳnh",
+     "minutes": 34.1
+    },
+    {
+     "student": "Tùng Sơn",
+     "minutes": 38.3
+    },
+    {
+     "student": "Đan Thi",
+     "minutes": 48.8
+    },
+    {
+     "student": "Xuân Thu",
+     "minutes": 39.2
+    },
+    {
+     "student": "Thuỷ Tiên",
+     "minutes": 32.5
+    },
+    {
+     "student": "Bảo Trân",
+     "minutes": 32.1
+    },
+    {
+     "student": "Phương Tú",
+     "minutes": 38.7
+    },
+    {
+     "student": "Cát Tường",
+     "minutes": 34.3
+    },
+    {
+     "student": "Lương Vy",
+     "minutes": 39.7
+    },
+    {
+     "student": "Phú Đức",
+     "minutes": 39.6
+    }
+   ]
+  },
+  {
+   "subject": "Toán",
+   "topic": "Vector",
+   "theoryMinutes": 40,
+   "reports": [
+    {
+     "student": "Bảo An",
+     "minutes": 49.2
+    },
+    {
+     "student": "Hà An",
+     "minutes": 44.6
+    },
+    {
+     "student": "Bảo Anh",
+     "minutes": 41.8
+    },
+    {
+     "student": "Gia Bảo",
+     "minutes": 42.3
+    },
+    {
+     "student": "Liên Chi",
+     "minutes": 50.3
+    },
+    {
+     "student": "Bảo Châu",
+     "minutes": 48.6
+    },
+    {
+     "student": "Thiên Di",
+     "minutes": 62.6
+    },
+    {
+     "student": "Kỳ Duyên",
+     "minutes": 42.4
+    },
+    {
+     "student": "Ánh Dương",
+     "minutes": 41.3
+    },
+    {
+     "student": "Khắc Hiếu",
+     "minutes": 44.3
+    },
+    {
+     "student": "Hoàng Minh Hiếu",
+     "minutes": 43.5
+    },
+    {
+     "student": "Nguyễn Phan Minh Hiếu",
+     "minutes": 41.7
+    },
+    {
+     "student": "Đức Hoàng",
+     "minutes": 44.2
+    },
+    {
+     "student": "Gia Huy",
+     "minutes": 46.9
+    },
+    {
+     "student": "Đoàn Phạm Nhật Huy",
+     "minutes": 46.6
+    },
+    {
+     "student": "Hồ Nhật Huy",
+     "minutes": 50.5
+    },
+    {
+     "student": "Hữu Huân",
+     "minutes": 46.4
+    },
+    {
+     "student": "Đức Hải",
+     "minutes": 49.2
+    },
+    {
+     "student": "Trung Hải",
+     "minutes": 46.5
+    },
+    {
+     "student": "Bảo Khanh",
+     "minutes": 50.0
+    },
+    {
+     "student": "Minh Khoa",
+     "minutes": 41.5
+    },
+    {
+     "student": "Phúc Khánh",
+     "minutes": 58.8
+    },
+    {
+     "student": "Nam Khánh",
+     "minutes": 46.8
+    },
+    {
+     "student": "Phú Khánh",
+     "minutes": 48.5
+    },
+    {
+     "student": "Trần Gia Linh",
+     "minutes": 48.5
+    },
+    {
+     "student": "Trần Vũ Gia Linh",
+     "minutes": 64.5
+    },
+    {
+     "student": "Thùy Linh",
+     "minutes": 48.7
+    },
+    {
+     "student": "Trí Minh",
+     "minutes": 49.6
+    },
+    {
+     "student": "Hoàng Nguyên",
+     "minutes": 63.5
+    },
+    {
+     "student": "Hạnh Nguyên",
+     "minutes": 59.0
+    },
+    {
+     "student": "Bảo Ngọc",
+     "minutes": 43.5
+    },
+    {
+     "student": "Thùy Nhi",
+     "minutes": 48.1
+    },
+    {
+     "student": "Thanh Nhã",
+     "minutes": 41.5
+    },
+    {
+     "student": "Gia Như",
+     "minutes": 41.8
+    },
+    {
+     "student": "Hoàng Oanh",
+     "minutes": 44.1
+    },
+    {
+     "student": "Hồng Phúc",
+     "minutes": 44.9
+    },
+    {
+     "student": "Khánh Phương",
+     "minutes": 49.8
+    },
+    {
+     "student": "Uyên Phương",
+     "minutes": 59.6
+    },
+    {
+     "student": "Đan Quỳnh",
+     "minutes": 43.9
+    },
+    {
+     "student": "Tùng Sơn",
+     "minutes": 48.1
+    },
+    {
+     "student": "Đan Thi",
+     "minutes": 59.7
+    },
+    {
+     "student": "Xuân Thu",
+     "minutes": 48.8
+    },
+    {
+     "student": "Thuỷ Tiên",
+     "minutes": 41.0
+    },
+    {
+     "student": "Bảo Trân",
+     "minutes": 42.3
+    },
+    {
+     "student": "Phương Tú",
+     "minutes": 50.4
+    },
+    {
+     "student": "Cát Tường",
+     "minutes": 41.3
+    },
+    {
+     "student": "Lương Vy",
+     "minutes": 47.2
+    },
+    {
+     "student": "Phú Đức",
+     "minutes": 48.4
+    }
+   ]
+  },
+  {
+   "subject": "Tiếng Anh",
+   "topic": "Urbanization",
+   "theoryMinutes": 40,
+   "reports": [
+    {
+     "student": "Bảo An",
+     "minutes": 20.3
+    },
+    {
+     "student": "Hà An",
+     "minutes": 26.6
+    },
+    {
+     "student": "Bảo Anh",
+     "minutes": 26.8
+    },
+    {
+     "student": "Gia Bảo",
+     "minutes": 22.0
+    },
+    {
+     "student": "Liên Chi",
+     "minutes": 26.0
+    },
+    {
+     "student": "Bảo Châu",
+     "minutes": 24.9
+    },
+    {
+     "student": "Thiên Di",
+     "minutes": 29.5
+    },
+    {
+     "student": "Kỳ Duyên",
+     "minutes": 26.3
+    },
+    {
+     "student": "Ánh Dương",
+     "minutes": 25.0
+    },
+    {
+     "student": "Khắc Hiếu",
+     "minutes": 26.4
+    },
+    {
+     "student": "Hoàng Minh Hiếu",
+     "minutes": 24.1
+    },
+    {
+     "student": "Nguyễn Phan Minh Hiếu",
+     "minutes": 29.1
+    },
+    {
+     "student": "Đức Hoàng",
+     "minutes": 27.1
+    },
+    {
+     "student": "Gia Huy",
+     "minutes": 23.0
+    },
+    {
+     "student": "Đoàn Phạm Nhật Huy",
+     "minutes": 25.8
+    },
+    {
+     "student": "Hồ Nhật Huy",
+     "minutes": 27.1
+    },
+    {
+     "student": "Hữu Huân",
+     "minutes": 29.7
+    },
+    {
+     "student": "Đức Hải",
+     "minutes": 29.0
+    },
+    {
+     "student": "Trung Hải",
+     "minutes": 21.9
+    },
+    {
+     "student": "Bảo Khanh",
+     "minutes": 23.5
+    },
+    {
+     "student": "Minh Khoa",
+     "minutes": 28.9
+    },
+    {
+     "student": "Phúc Khánh",
+     "minutes": 22.4
+    },
+    {
+     "student": "Nam Khánh",
+     "minutes": 29.9
+    },
+    {
+     "student": "Phú Khánh",
+     "minutes": 24.2
+    },
+    {
+     "student": "Trần Gia Linh",
+     "minutes": 20.8
+    },
+    {
+     "student": "Trần Vũ Gia Linh",
+     "minutes": 27.1
+    },
+    {
+     "student": "Thùy Linh",
+     "minutes": 22.7
+    },
+    {
+     "student": "Trí Minh",
+     "minutes": 28.2
+    },
+    {
+     "student": "Hoàng Nguyên",
+     "minutes": 24.7
+    },
+    {
+     "student": "Hạnh Nguyên",
+     "minutes": 24.1
+    },
+    {
+     "student": "Bảo Ngọc",
+     "minutes": 24.3
+    },
+    {
+     "student": "Thùy Nhi",
+     "minutes": 25.9
+    },
+    {
+     "student": "Thanh Nhã",
+     "minutes": 23.5
+    },
+    {
+     "student": "Gia Như",
+     "minutes": 29.5
+    },
+    {
+     "student": "Hoàng Oanh",
+     "minutes": 29.9
+    },
+    {
+     "student": "Hồng Phúc",
+     "minutes": 25.2
+    },
+    {
+     "student": "Khánh Phương",
+     "minutes": 25.1
+    },
+    {
+     "student": "Uyên Phương",
+     "minutes": 29.3
+    },
+    {
+     "student": "Đan Quỳnh",
+     "minutes": 25.2
+    },
+    {
+     "student": "Tùng Sơn",
+     "minutes": 20.6
+    },
+    {
+     "student": "Đan Thi",
+     "minutes": 22.1
+    },
+    {
+     "student": "Xuân Thu",
+     "minutes": 22.4
+    },
+    {
+     "student": "Thuỷ Tiên",
+     "minutes": 22.6
+    },
+    {
+     "student": "Bảo Trân",
+     "minutes": 22.7
+    },
+    {
+     "student": "Phương Tú",
+     "minutes": 20.1
+    },
+    {
+     "student": "Cát Tường",
+     "minutes": 20.5
+    },
+    {
+     "student": "Lương Vy",
+     "minutes": 22.1
+    },
+    {
+     "student": "Phú Đức",
+     "minutes": 21.9
+    }
+   ]
+  },
+  {
+   "subject": "Tiếng Anh",
+   "topic": "Green Living",
+   "theoryMinutes": 40,
+   "reports": [
+    {
+     "student": "Bảo An",
+     "minutes": 20.7
+    },
+    {
+     "student": "Hà An",
+     "minutes": 26.9
+    },
+    {
+     "student": "Bảo Anh",
+     "minutes": 27.3
+    },
+    {
+     "student": "Gia Bảo",
+     "minutes": 20.9
+    },
+    {
+     "student": "Liên Chi",
+     "minutes": 27.2
+    },
+    {
+     "student": "Bảo Châu",
+     "minutes": 26.5
+    },
+    {
+     "student": "Thiên Di",
+     "minutes": 28.8
+    },
+    {
+     "student": "Kỳ Duyên",
+     "minutes": 27.2
+    },
+    {
+     "student": "Ánh Dương",
+     "minutes": 27.6
+    },
+    {
+     "student": "Khắc Hiếu",
+     "minutes": 25.7
+    },
+    {
+     "student": "Hoàng Minh Hiếu",
+     "minutes": 24.3
+    },
+    {
+     "student": "Nguyễn Phan Minh Hiếu",
+     "minutes": 28.5
+    },
+    {
+     "student": "Đức Hoàng",
+     "minutes": 28.2
+    },
+    {
+     "student": "Gia Huy",
+     "minutes": 25.8
+    },
+    {
+     "student": "Đoàn Phạm Nhật Huy",
+     "minutes": 26.6
+    },
+    {
+     "student": "Hồ Nhật Huy",
+     "minutes": 29.7
+    },
+    {
+     "student": "Hữu Huân",
+     "minutes": 28.4
+    },
+    {
+     "student": "Đức Hải",
+     "minutes": 29.7
+    },
+    {
+     "student": "Trung Hải",
+     "minutes": 22.1
+    },
+    {
+     "student": "Bảo Khanh",
+     "minutes": 24.4
+    },
+    {
+     "student": "Minh Khoa",
+     "minutes": 28.3
+    },
+    {
+     "student": "Phúc Khánh",
+     "minutes": 22.2
+    },
+    {
+     "student": "Nam Khánh",
+     "minutes": 29.1
+    },
+    {
+     "student": "Phú Khánh",
+     "minutes": 24.0
+    },
+    {
+     "student": "Trần Gia Linh",
+     "minutes": 23.2
+    },
+    {
+     "student": "Trần Vũ Gia Linh",
+     "minutes": 28.5
+    },
+    {
+     "student": "Thùy Linh",
+     "minutes": 21.3
+    },
+    {
+     "student": "Trí Minh",
+     "minutes": 28.2
+    },
+    {
+     "student": "Hoàng Nguyên",
+     "minutes": 24.0
+    },
+    {
+     "student": "Hạnh Nguyên",
+     "minutes": 26.8
+    },
+    {
+     "student": "Bảo Ngọc",
+     "minutes": 25.3
+    },
+    {
+     "student": "Thùy Nhi",
+     "minutes": 26.5
+    },
+    {
+     "student": "Thanh Nhã",
+     "minutes": 24.1
+    },
+    {
+     "student": "Gia Như",
+     "minutes": 29.1
+    },
+    {
+     "student": "Hoàng Oanh",
+     "minutes": 28.8
+    },
+    {
+     "student": "Hồng Phúc",
+     "minutes": 25.7
+    },
+    {
+     "student": "Khánh Phương",
+     "minutes": 24.6
+    },
+    {
+     "student": "Uyên Phương",
+     "minutes": 30.0
+    },
+    {
+     "student": "Đan Quỳnh",
+     "minutes": 25.4
+    },
+    {
+     "student": "Tùng Sơn",
+     "minutes": 22.0
+    },
+    {
+     "student": "Đan Thi",
+     "minutes": 21.0
+    },
+    {
+     "student": "Xuân Thu",
+     "minutes": 21.4
+    },
+    {
+     "student": "Thuỷ Tiên",
+     "minutes": 21.2
+    },
+    {
+     "student": "Bảo Trân",
+     "minutes": 22.6
+    },
+    {
+     "student": "Phương Tú",
+     "minutes": 23.3
+    },
+    {
+     "student": "Cát Tường",
+     "minutes": 23.2
+    },
+    {
+     "student": "Lương Vy",
+     "minutes": 21.3
+    },
+    {
+     "student": "Phú Đức",
+     "minutes": 21.6
+    }
+   ]
+  }
+ ],
+ "roster": [
+  "Gia Bảo",
+  "Bảo An",
+  "Cát Tường",
+  "Bảo Trân",
+  "Ánh Dương",
+  "Bảo Khanh",
+  "Xuân Thu",
+  "Trần Vũ Gia Linh",
+  "Hà An",
+  "Thuỷ Tiên",
+  "Thiên Di",
+  "Đức Hoàng",
+  "Phúc Khánh",
+  "Khắc Hiếu",
+  "Minh Khoa",
+  "Bảo Anh",
+  "Bảo Ngọc",
+  "Đoàn Phạm Nhật Huy",
+  "Bảo Châu",
+  "Hồng Phúc",
+  "Gia Như",
+  "Trung Hải",
+  "Uyên Phương",
+  "Nam Khánh",
+  "Gia Huy",
+  "Thanh Nhã",
+  "Hoàng Nguyên",
+  "Kỳ Duyên",
+  "Trần Gia Linh",
+  "Hữu Huân",
+  "Nguyễn Phan Minh Hiếu",
+  "Tùng Sơn",
+  "Thùy Linh",
+  "Thùy Nhi",
+  "Phú Đức",
+  "Phú Khánh",
+  "Đức Hải",
+  "Hoàng Minh Hiếu",
+  "Lương Vy",
+  "Hoàng Oanh",
+  "Liên Chi",
+  "Đan Quỳnh",
+  "Phương Tú",
+  "Khánh Phương",
+  "Trí Minh",
+  "Hồ Nhật Huy",
+  "Đan Thi",
+  "Hạnh Nguyên"
+ ]
+}

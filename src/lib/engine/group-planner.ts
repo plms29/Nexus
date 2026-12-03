@@ -122,8 +122,8 @@ export const SCOPE_REDUCTION_RATIO = 0.6;
 
 export const toReducedScopeSteps = (individualSteps: StepLike[]) =>
   individualSteps.map((s, i) => {
-    const min = isMandatoryStep(s.name, i)
-      ? s.min
-      : Math.max(5, Math.round((s.min * SCOPE_REDUCTION_RATIO) / 5) * 5);
+    // An atomic assignment has one deliverable; shorten that deliverable as a whole.
+    const mandatory = individualSteps.length > 1 && isMandatoryStep(s.name, i);
+    const min = mandatory ? s.min : Math.min(s.min, Math.max(1, Math.round(s.min * SCOPE_REDUCTION_RATIO)));
     return { name: s.name, min, lu: min / 30, dayOffset: i };
   });

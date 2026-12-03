@@ -1,17 +1,20 @@
 'use client';
 import { create } from 'zustand';
 import type { WorkmapEntry, Task } from '../lib/engine/types';
-import { checkDailyOverload } from '../lib/engine/detector';
-import type { OverloadResult } from '../lib/engine/detector';
-import { decideIntervention } from '../lib/engine/intervention';
-import type { InterventionDecision } from '../lib/engine/intervention';
+import { buildWorkload, reviewSchedules, type Schedule, type TimeReport } from '../lib/engine/workload';
+import type { ClassTrack } from '../lib/engine/types';
+import type { QuestionItem } from '../lib/api';
+import { fill } from '../lib/i18n/translate';
+import { useLanguage } from '../lib/i18n';
+import { MAX_LU_PER_DAY, MINUTES_PER_LU } from '../lib/engine/calculator';
 import { format } from 'date-fns';
 import { now } from '../lib/demo-clock';
-import { fetchTasks, fetchWorkmap, saveScheduledTask, updateTaskInDb, deleteTaskFromDb } from '../lib/api';
+import { fetchTasks, fetchWorkmap, fetchCalibration, persistSchedules, persistTaskReschedule, updateTaskInDb, deleteTaskFromDb } from '../lib/api';
 import { DEFAULT_CLASS_ID, normalizeClassId, normalizeClassList, resolveStudentClassId } from '../lib/class-utils';
-import { getSubjectGroup } from '../lib/engine/subject-group';
 import { checkLateAssignment } from '../lib/engine/late-assignment';
-import { planStepDates, buildExistingMinutesByDate, buildDateRange } from '../lib/engine/step-scheduler';
+
+let loadVersion = 0;
+let calibrationVersion = 0;
 
 interface User {
   username: string;
@@ -30,10 +33,12 @@ export interface StudentProfile {
 
 export interface QuizResult {
   taskId: string;
-  score: number;
+  score: number | null;
   totalQuestions: number;
-  percentage: number;
+  percentage: number | null;
   completedAt: string;
+  gradingMode?: 'graded' | 'mixed' | 'self_review';
+  shortAnswerCount?: number;
 }
 
 interface AppState {
@@ -41,8 +46,10 @@ interface AppState {
   tasks: Task[];
   auditLogs: import('../lib/engine/types').AuditLog[];
   selectedDate: string | null;
-  overloadAlert: (OverloadResult & { task: Task, new_minutes: number, current_lu: number, date: string }) | null;
-  interventionProposal: InterventionDecision | null;
+  reports: TimeReport[];
+  settings: Record<string, ClassTrack>;
+  schemaWarning: boolean;
+  refreshCalibration: (classId?: string) => Promise<void>;
   user: User | null;
   activeTab: 'workmap' | 'assignments' | 'audit_logs';
   classes: any[];
@@ -62,9 +69,9 @@ interface AppState {
   login: (user: User) => void;
   logout: () => void;
   setActiveTab: (tab: 'workmap' | 'assignments' | 'audit_logs') => void;
-  clearAlert: () => void;
   loadData: (classId?: string) => Promise<void>;
-  autoScheduleTask: (task: Task, startDate: string, deadline: string, totalMinutes: number, steps?: {name: string, lu: number, min: number, dayOffset: number, date?: string}[]) => Promise<void>;
+  autoScheduleTask: (plans: Schedule[], startDate: string, questions: QuestionItem[], reason?: string) => Promise<boolean>;
+  rescheduleTask: (plans: Schedule[], startDate: string, reason?: string) => ReturnType<typeof persistTaskReschedule>;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -72,8 +79,14 @@ export const useStore = create<AppState>((set, get) => ({
   tasks: [],
   auditLogs: [],
   selectedDate: format(now(), 'yyyy-MM-dd'),
-  overloadAlert: null,
-  interventionProposal: null,
+  reports: [],
+  settings: {},
+  schemaWarning: false,
+  refreshCalibration: async classId => {
+    const version = ++calibrationVersion;
+    const data = await fetchCalibration(classId);
+    if (version === calibrationVersion) set(data);
+  },
   user: null,
   activeTab: 'workmap',
   classes: [],
@@ -149,9 +162,9 @@ export const useStore = create<AppState>((set, get) => ({
   
   setActiveTab: (tab) => set({ activeTab: tab }),
   
-  clearAlert: () => set({ overloadAlert: null, interventionProposal: null }),
   
   loadData: async (classId?: string) => {
+    const version = ++loadVersion;
     const { supabase } = await import('../lib/supabase');
     const { fetchTeacherProfile } = await import('../lib/api');
     const { data: { user } } = await supabase.auth.getUser();
@@ -173,14 +186,15 @@ export const useStore = create<AppState>((set, get) => ({
       }
     }
 
+    if (version !== loadVersion) return;
     set({ classes: loadedClasses, subjects: loadedSubjects });
 
-    const tasks = await fetchTasks(classId);
-    const workmap = await fetchWorkmap(classId);
-    set({ tasks, workmap });
+    const [tasks, workmap] = await Promise.all([fetchTasks(classId), fetchWorkmap(classId), get().refreshCalibration(classId)]);
+    if (version === loadVersion) set({ tasks, workmap });
   },
 
   loadStudentData: async () => {
+    const version = ++loadVersion;
     const { supabase } = await import('../lib/supabase');
     const { fetchStudentProfile, fetchTasks, fetchWorkmap } = await import('../lib/api');
     
@@ -214,6 +228,7 @@ export const useStore = create<AppState>((set, get) => ({
       }
     }
 
+    if (version !== loadVersion) return;
     if (activeProfile && (activeProfile.isOnboarded || activeProfile.name)) {
       set({ studentProfile: activeProfile });
     }
@@ -221,88 +236,64 @@ export const useStore = create<AppState>((set, get) => ({
     const targetClass = resolveStudentClassId(activeProfile.classId)
       || normalizeClassId(user?.user_metadata?.class_id);
     if (!targetClass) {
-      set({ tasks: [], workmap: [] });
+      ++calibrationVersion;
+      set({ tasks: [], workmap: [], reports: [], settings: {}, schemaWarning: false });
       return;
     }
 
-    const tasks = await fetchTasks(targetClass);
-    const workmap = await fetchWorkmap(targetClass);
-
-    set({ tasks: tasks || [], workmap: workmap || [] });
+    const [tasks, workmap] = await Promise.all([fetchTasks(targetClass), fetchWorkmap(targetClass), get().refreshCalibration(targetClass)]);
+    if (version === loadVersion) set({ tasks, workmap });
   },
-  
-  autoScheduleTask: async (task: Task, startDate: string, deadline: string, totalMinutes: number, steps?: {name: string, lu: number, min: number, dayOffset: number, date?: string}[]) => {
-    const workmap = get().workmap;
-    const subjectGroup = getSubjectGroup(task.subject_id);
 
-    // Giao bài sau 19:00 thì hôm nay không còn là ngày làm bài hợp lệ
-    const { earliestWorkDate } = checkLateAssignment(startDate, deadline);
-    const effectiveStart = startDate > earliestWorkDate ? startDate : earliestWorkDate;
+  autoScheduleTask: async (plans, startDate, questions, reason) => {
+    const { reports, settings, tasks, workmap } = get();
+    const pending = plans[0].task;
+    const workload = buildWorkload(reports, settings, tasks, workmap);
+    const review = reviewSchedules(tasks, workmap, workload, plans);
+    const late = checkLateAssignment(startDate, pending.deadline, now(), useLanguage.getState().lang, pending.type).isDeadlineTooTight;
+    if ((review.requiresOverride || late) && !reason?.trim()) return false;
+    const excess = Math.max(0, ...review.overloadedDates.map(d => review.minutesByDate[d] - MAX_LU_PER_DAY * MINUTES_PER_LU));
+    const weekly = review.overloadedWeeks.length > 0;
+    const weekNotes = review.overloadedWeeks.map(week => fill('Tuần {week} vượt giới hạn ({lu}/25 LU thực tế).',
+      { week, lu: (review.minutesByWeek[week] / MINUTES_PER_LU).toFixed(2) }, useLanguage.getState().lang));
+    const audit = reason?.trim() ? {
+      reason: [reason.trim(), ...weekNotes].join(' '),
+      severity: (weekly || late || excess > 30 ? 'critical' : 'soft') as 'critical' | 'soft',
+      excess_minutes: Math.ceil(excess),
+    } : undefined;
+    if (!await persistSchedules(plans, questions, audit)) return false;
+    const changed = new Set(plans.map(p => p.task.id));
+    set(state => ({
+      tasks: [...state.tasks.filter(t => !changed.has(t.id)), ...plans.map(p => p.task)],
+      workmap: [...state.workmap.filter(e => !changed.has(e.task_id)), ...plans.flatMap(p => p.entries)],
+    }));
+    return true;
+  },
 
-    // Hạn nộp quá gấp thì buildDateRange vẫn trả về ít nhất một ngày để xếp việc
-    const dates = buildDateRange(effectiveStart, deadline);
-    
-    if (!steps) {
-      let scheduledDate = null;
-      for (const d of dates) {
-        const overloadResult = checkDailyOverload(d, workmap, totalMinutes);
-        if (!overloadResult.isOverloaded) {
-          scheduledDate = d;
-          break;
-        }
-      }
-      
-      if (scheduledDate) {
-        const entry = {
-          date: scheduledDate,
-          subject_group: subjectGroup,
-          minutes: totalMinutes,
-          lu: totalMinutes / 30,
-          task_id: task.id
-        };
-        const res = await saveScheduledTask(task, [entry]);
-        if (res.success) {
-          get().addTask(task);
-          get().addWorkmapEntry(entry);
-          set({ overloadAlert: null, interventionProposal: null });
-        } else {
-          alert('Supabase Error: ' + (res.error?.message || 'Unknown error'));
-        }
-      } else {
-        const overloadResult = checkDailyOverload(deadline, workmap, totalMinutes);
-        const intervention = decideIntervention(task, true);
-        const current_lu = overloadResult.totalLU - (totalMinutes / 30);
-        set({ overloadAlert: { ...overloadResult, task, new_minutes: totalMinutes, current_lu, date: deadline }, interventionProposal: intervention });
-      }
-    } 
-    else {
-      // Giữ đúng ngày đã chốt cho từng bước ở màn xem trước (AI xếp hoặc giáo viên
-      // chỉnh tay). Chỉ bước nào chưa có ngày hợp lệ mới được xếp lại, nên lịch
-      // lưu xuống DB trùng khớp với những gì giáo viên vừa duyệt.
-      const existingMinutesByDate = buildExistingMinutesByDate(
-        workmap,
-        get().tasks,
-        t => !t || normalizeClassId(t.class_id) === normalizeClassId(task.class_id)
-      );
-      const plannedDates = planStepDates(steps, dates, existingMinutesByDate);
-
-      const scheduledEntries: WorkmapEntry[] = steps.map((step, i) => ({
-        date: plannedDates[i] || dates[dates.length - 1],
-        subject_group: subjectGroup,
-        minutes: step.min,
-        lu: step.lu,
-        task_id: task.id,
-        step_name: step.name
-      }));
-
-      const res = await saveScheduledTask(task, scheduledEntries);
-      if (res.success) {
-        get().addTask(task);
-        scheduledEntries.forEach(entry => get().addWorkmapEntry(entry));
-        set({ overloadAlert: null, interventionProposal: null });
-      } else {
-        alert('Supabase Error: ' + (res.error?.message || 'Unknown error'));
-      }
-    }
-  }
+  rescheduleTask: async (plans, startDate, reason) => {
+    if (plans.length === 0) return false;
+    const { reports, settings, tasks, workmap } = get();
+    const pending = plans[0].task;
+    const workload = buildWorkload(reports, settings, tasks, workmap);
+    const review = reviewSchedules(tasks, workmap, workload, plans);
+    const late = checkLateAssignment(startDate, pending.deadline, now(), useLanguage.getState().lang, pending.type).isDeadlineTooTight;
+    if ((review.requiresOverride || late) && !reason?.trim()) return false;
+    const excess = Math.max(0, ...review.overloadedDates.map(d => review.minutesByDate[d] - MAX_LU_PER_DAY * MINUTES_PER_LU));
+    const weekly = review.overloadedWeeks.length > 0;
+    const weekNotes = review.overloadedWeeks.map(week => fill('Tuần {week} vượt giới hạn ({lu}/25 LU thực tế).',
+      { week, lu: (review.minutesByWeek[week] / MINUTES_PER_LU).toFixed(2) }, useLanguage.getState().lang));
+    const audit = reason?.trim() ? {
+      reason: [reason.trim(), ...weekNotes].join(' '),
+      severity: (weekly || late || excess > 30 ? 'critical' : 'soft') as 'critical' | 'soft',
+      excess_minutes: Math.ceil(excess),
+    } : undefined;
+    const saved = await persistTaskReschedule(plans, audit);
+    if (saved !== true) return saved;
+    const changed = new Set(plans.map(p => p.task.id));
+    set(state => ({
+      tasks: [...state.tasks.filter(t => !changed.has(t.id)), ...plans.map(p => p.task)],
+      workmap: [...state.workmap.filter(e => !changed.has(e.task_id)), ...plans.flatMap(p => p.entries)],
+    }));
+    return true;
+  },
 }));

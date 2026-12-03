@@ -6,6 +6,42 @@
  * Khoảng trắng của key đã được gộp về một dấu cách (xem `normalize`).
  */
 export const EN: Record<string, string> = {
+  "LU thực tế": "effective LU",
+  "LU lý thuyết": "theoretical LU",
+  "Tuỳ chọn": "Optional",
+  "Dữ liệu hiệu chỉnh chưa sẵn sàng. Hệ thống dùng hệ số mặc định cho dữ liệu còn thiếu.": "Calibration data is unavailable. Default factors are used where data is missing.",
+  "Tuần bắt đầu": "Week of",
+  "Quá tải · Ưu tiên bài có CDC thực tế thấp nhất": "Overload · Address the lowest effective CDC first",
+  "CDC thực tế": "Effective CDC",
+  "lý thuyết": "theoretical",
+  "Chưa tải được mức độ câu hỏi để xếp hạng CDC.": "Question levels could not be loaded for CDC ranking.",
+  "Ưu tiên điều chỉnh": "Recommended assignment",
+  "Áp dụng · Chuyển thành bài tuỳ chọn": "Apply · Make optional",
+  "Thay đổi sẽ lưu khi giao bài": "Changes to save when assigning",
+  "Hoàn tác": "Undo",
+  "Lý do ghi đè (bắt buộc)": "Override reason (required)",
+  "Không thể lưu thay đổi. Vui lòng thử lại.": "Changes could not be saved. Please try again.",
+  'Không thể đổi ngày kiểm tra. Cần áp dụng migration 20261203100000_test15.sql.':
+    'The test date could not be changed. Apply migration 20261203100000_test15.sql.',
+  "Xác Nhận Giao Bài": "Confirm assignment",
+  "Toán – Lý – Anh": "Math – Physics – English",
+  "Toán – Lý – Hóa": "Math – Physics – Chemistry",
+  "Không phân ban": "Unweighted",
+  "Hiệu chỉnh tải học tập của lớp": "Class workload calibration",
+  "Phân ban của lớp": "Class track",
+  "Giáo viên chủ nhiệm": "Homeroom teacher",
+  "{title} · Độ lệch {percent}%. K-class mới của môn {subject} là {factor}.": "{title} · Deviation {percent}%. The updated K-class for {subject} is {factor}.",
+  "Hệ số theo môn và thời gian từng bài": "Subject factors and assignment times",
+  "Lý thuyết (phút)": "Theoretical (min)",
+  "Thực tế TB (phút)": "Mean actual (min)",
+  "MAE (phút)": "MAE (min)",
+  "Độ lệch": "Deviation",
+  "Thời gian thực làm (phút)": "Time spent (minutes)",
+  "Lưu thời gian": "Save time",
+  "Đã lưu thời gian": "Time saved",
+  "Tải tuần vượt 25 LU": "Weekly workload exceeds 25 LU",
+  "Bài \"{title}\" có tải thực tế {lu} LU mỗi học sinh.": "“{title}” has an effective load of {lu} LU per student.",
+  'Tuần {week} vượt giới hạn ({lu}/25 LU thực tế).': 'Week of {week} exceeds the limit ({lu}/25 effective LU).',
   // ---------- Trang chủ (landing) ----------
   'Đăng nhập': 'Sign in',
   'Đăng ký ngay': 'Sign up now',
@@ -723,11 +759,7 @@ export const EN: Record<string, string> = {
   'Quá Tải': 'Overloaded',
   'Quá tải (>5 LU)': 'Overloaded (>5 LU)',
   'Cân đối': 'Balanced',
-  'Lệch tỷ lệ': 'Unbalanced',
   'Vượt': 'Over',
-  'Vượt quỹ nhóm môn': 'Over the subject-group budget',
-  '— quỹ tuần': '— weekly budget',
-  'Tuần còn nhẹ': 'The week is still light',
   'Tải An Toàn': 'Safe load',
   'Tải Vừa Phải': 'Moderate load',
   '🟢 Workload An toàn': '🟢 Safe workload',
@@ -766,9 +798,10 @@ export const EN: Record<string, string> = {
     'Decomposable type: the steps were automatically spread across lower-load days.',
   'Dạng bài nguyên khối (Atomic): Bạn nên dời hạn nộp hoặc chuyển sang làm nhóm.':
     'Atomic type: you should move the due date or switch to group work.',
-  'Cân Đối Tỷ Lệ Tự Nhiên / Xã Hội Trong Tuần': 'Balance the science / humanities ratio this week',
-  'LU cho nhóm môn chính,': 'LU for the main subject group,',
-  'LU cho nhóm còn lại.': 'LU for the other group.',
+  'Chọn bài để điều chỉnh': 'Choose an assignment to adjust',
+  'Dữ liệu hiện tại chỉ hỗ trợ điều chỉnh bài đang giao và chưa hỗ trợ bài tuỳ chọn.':
+    'With the current database, you can adjust the new assignment only. Optional assignments are unavailable.',
+  'Nhập tên trong hồ sơ học sinh để lưu thời gian.': 'Enter your name in your student profile to save your time.',
   'Số môn giao:': 'Subjects assigned:',
   'Số lớp bị ảnh hưởng': 'Classes affected',
   'Quay Lại Điều Chỉnh': 'Back to adjust',
@@ -824,8 +857,8 @@ export const EN: Record<string, string> = {
   'Mức nghiêm trọng': 'Severity',
   'Nghiêm trọng': 'Critical',
   'Nhẹ': 'Minor',
-  'Vượt trên 30 phút hoặc giao gấp sau 19:00':
-    'More than 30 minutes over, or assigned urgently after 19:00',
+  'Vượt tải ngày trên 30 phút, vượt 25 LU/tuần hoặc giao gấp sau 19:00':
+    'More than 30 minutes over the daily cap, over 25 LU in a week, or assigned urgently after 19:00',
   'Lọc theo lớp:': 'Filter by class:',
   'Đang tải nhật ký...': 'Loading the log...',
   'Chưa có lượt ghi đè nào': 'No overrides yet',
@@ -951,12 +984,6 @@ export const EN: Record<string, string> = {
     'Constant phone notifications keep breaking your focus flow.',
 
   // ---------- Câu cảnh báo do engine sinh (mẫu có chỗ trống {…}) ----------
-  'Nhóm môn {group} đã dùng {used}/{quota} LU (quỹ {percent}% của {cap} LU tuần), vượt {excess} LU so với tỷ lệ 70/30 của lớp ban {orientation}.':
-    'The {group} subject group has used {used}/{quota} LU ({percent}% of the {cap} LU weekly budget), {excess} LU beyond the 70/30 split for a {orientation} class.',
-  'Tuần đã có {total}/{cap} LU và nhóm môn {group} đang chiếm {ratio}%, lệch khỏi tỷ lệ 70/30 của lớp ban {orientation}. Nên cân nhắc dời bớt sang nhóm môn còn lại.':
-    'The week already holds {total}/{cap} LU and the {group} subject group takes {ratio}% of it, off the 70/30 split for a {orientation} class. Consider moving some of it to the other group.',
-  'Tuần mới có {total}/{cap} LU — chưa đủ tải để đánh giá tỷ lệ 70/30. Hệ thống chỉ theo dõi, chưa cảnh báo.':
-    'The week holds only {total}/{cap} LU so far — not enough load to judge the 70/30 split. The system is tracking it without warning.',
   'Tổng tải tuần {total} LU đã vượt ngưỡng khuyến nghị {cap} LU.':
     'The weekly total of {total} LU is already past the recommended {cap} LU ceiling.',
   'Bài được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày làm bài hợp lệ, mà hạn nộp lại là {deadline}. Học sinh không còn ngày nào để làm bài.':
@@ -968,10 +995,6 @@ export const EN: Record<string, string> = {
   'Giao Bài Quá Gấp Sau': 'Assigned far too late, after',
   'Giao Bài Sau 19:00 - Lịch Bắt Đầu Từ Ngày Mai':
     'Assigned after 19:00 — scheduling starts tomorrow',
-  'Tự nhiên (nhóm chính)': 'Science (main group)',
-  'Xã hội (nhóm chính)': 'Humanities (main group)',
-  'Tự nhiên (nhóm phụ)': 'Science (secondary group)',
-  'Xã hội (nhóm phụ)': 'Humanities (secondary group)',
   'Bài tập khác': 'Other assignment',
 
   // ---------- Dạng bài (task-templates) ----------
@@ -1173,7 +1196,6 @@ export const EN: Record<string, string> = {
   'Kết quả xếp thử:': 'Trial schedule:',
   'hết quá tải': 'no overload',
   'vẫn quá tải ngày {dates}': 'still overloaded on {dates}',
-  'hết quá tải ngày nhưng còn vượt quỹ 70/30': 'no daily overload, but the 70/30 quota is still exceeded',
   'ngày nặng nhất': 'heaviest day',
   'người/nhóm': 'per group',
   'nhóm': 'groups',
@@ -1213,6 +1235,186 @@ export const EN: Record<string, string> = {
     "Your name isn't in the group list yet — please ask your subject teacher.",
   'Xem cả': 'Show all',
   'nhóm của lớp': 'class groups',
+
+  // ---------- Kiểm tra 15 phút ----------
+  'Kiểm tra 15 phút': '15-minute test',
+  'KT 15p': '15m Test',
+  'Ngày Kiểm Tra': 'Test date',
+  'Ngày kiểm tra:': 'Test date:',
+  'Định mức Kiểm tra 15 phút': '15-minute test standard',
+  'CDC lý thuyết': 'Theoretical CDC',
+  'Xếp lịch ôn tập vào ngày:': 'Study load scheduled on:',
+  'trước ngày kiểm tra': 'the day before the test on',
+  'LU chỉ tính một lần cho bài kiểm tra. Học sinh có thể tạo nhiều đề thi thử để luyện trên web mà không tốn thêm LU.':
+    'LU is counted only once for this test. Students can generate unlimited practice tests online with no extra LU.',
+  'Bài kiểm tra 15 phút tính cố định 15 phút (0.50 LU lý thuyết) và tự động xếp vào ngày trước ngày kiểm tra:':
+    'A 15-minute test counts a fixed 15 minutes (0.50 theoretical LU) and is automatically scheduled on the day before the test:',
+  'Lưu ý: Bảng lưu tài liệu bài giảng kiểm tra 15 phút chưa có trên cơ sở dữ liệu. Vui lòng áp dụng migration 20261203100000_test15.sql để học sinh tạo đề thi thử.':
+    'Note: The 15-minute test material table is not yet in the database. Apply migration 20261203100000_test15.sql so students can generate practice tests.',
+  'Nội dung bài giảng nguồn': 'Source lecture material',
+  'Chọn cách cung cấp nội dung bài giảng': 'Choose how to provide lecture material',
+  'Dán nội dung bài giảng': 'Paste lecture content',
+  'Tải file PDF / TXT': 'Upload PDF / TXT',
+  'Dán tóm tắt lý thuyết, định nghĩa, công thức hoặc nội dung bài giảng vào đây...':
+    'Paste lecture notes, definitions, formulas, or lesson content here...',
+  'Đổi file': 'Replace file',
+  'Xóa file bài giảng': 'Remove lecture file',
+  'Chọn file bài giảng PDF hoặc TXT': 'Choose a PDF or TXT lecture file',
+  'PDF tối đa 4 MB (không đặt mật khẩu) • TXT UTF-8 tối đa 200 KB':
+    'PDF up to 4 MB (unencrypted) • UTF-8 TXT up to 200 KB',
+  'Format đề mong muốn': 'Desired test format',
+  'Đang gợi ý...': 'Suggesting...',
+  'AI gợi ý format': 'AI suggest format',
+  'VD: 10 câu trắc nghiệm (6 nhận biết/thông hiểu, 4 vận dụng) hoặc 8 câu trắc nghiệm + 2 câu tự luận ngắn':
+    'e.g. 10 MCQs (6 recall/comprehension, 4 application) or 8 MCQs + 2 short answers',
+  'Gợi ý AI:': 'AI suggestion:',
+  'Phần trọng tâm giáo viên nhấn mạnh': 'Emphasised topics',
+  'VD: Nhấn mạnh công thức trọng tâm, các dạng bài hay sai, định lý cần vận dụng...':
+    'e.g. Focus on key formulas, common pitfalls, theorems to apply...',
+  'Luyện đề 15p ➔': 'Practice 15m test ➔',
+  'Tạo đề thi thử 15p': 'Generate 15m practice test',
+  'Tạo đề thi thử 15 phút': 'Generate 15-minute practice test',
+  'Tạo đề thi thử mới (0 LU)': 'Generate new practice test (0 LU)',
+  'Luyện Đề Thi Thử 15 Phút Với AI': 'AI 15-Minute Practice Tests',
+  'Hệ thống dùng Gemini sinh đề thi thử bám sát bài giảng, format và trọng tâm giáo viên đã giao. Em có thể tạo bao nhiêu đề tùy thích để luyện tập.':
+    'Gemini generates practice tests grounded in your teacher’s lecture material, format, and emphasised topics. Generate as many practice tests as you like.',
+  'Tạo thêm đề thi thử không tốn thêm LU.': 'Generating additional practice tests adds no LU.',
+  'Thời gian làm bài:': 'Duration:',
+  'Thời gian còn lại': 'Time remaining',
+  'Tài liệu nguồn:': 'Source material:',
+  'Nội dung bài giảng giáo viên đã dán': 'Lecture text pasted by teacher',
+  'Đang tải thông tin bài kiểm tra 15 phút...': 'Loading 15-minute test details...',
+  'Gemini đang tạo đề thi thử 15 phút...': 'Gemini is generating your 15-minute practice test...',
+  'Các đề thi thử đã tạo': 'Generated practice tests',
+  'Điểm gần nhất:': 'Latest score:',
+  'Làm đề này': 'Take this test',
+  'Làm lại đề này': 'Retake this test',
+  'Kết Quả Đề Thi Thử 15 Phút': '15-Minute Practice Test Results',
+  'Đã Hoàn Thành Đề Tự Luận Ngắn': 'Short-Answer Practice Test Submitted',
+  'Gồm {count} câu tự luận ngắn — hãy đối chiếu đáp án mẫu và giải thích bên dưới.':
+    'Includes {count} short-answer questions — compare with the model answers and explanations below.',
+  'Chủ đề nhấn mạnh chưa có trong tài liệu bài giảng:':
+    'Emphasised topics not found in the lecture material:',
+  '✗ Sai': '✗ Incorrect',
+  'Tự luận ngắn': 'Short answer',
+  'Câu trả lời của em:': 'Your answer:',
+  '(Chưa trả lời)': '(Unanswered)',
+  'Đáp án mẫu / Tiêu chí chấm:': 'Model answer / rubric:',
+  'Nguồn bài giảng:': 'Lecture source:',
+  'Chọn một đáp án': 'Select an answer',
+  'Nhập câu trả lời ngắn của em': 'Enter your short answer',
+  'Viết câu trả lời ngắn gọn, bám sát kiến thức bài học...':
+    'Write a concise answer based on the lesson material...',
+  'Danh sách đề thi thử': 'Practice test list',
+  'Nộp Bài': 'Submit test',
+
+  // Lỗi kiểm tra 15 phút (API & xác thực)
+  'File tải lên không hợp lệ.': 'Invalid uploaded file.',
+  'File bài giảng đang trống, vui lòng chọn file khác.': 'The uploaded file is empty. Please choose another file.',
+  'File vượt quá dung lượng tối đa 4 MB. Vui lòng nén hoặc rút gọn bài giảng.':
+    'File exceeds the 4 MB limit. Please compress or shorten the lecture material.',
+  'File không đúng định dạng PDF hợp lệ (thiếu chữ ký %PDF-).':
+    'File is not a valid PDF (missing %PDF- header).',
+  'File PDF đang được mã hóa hoặc đặt mật khẩu. Vui lòng tải lên bản PDF không khóa.':
+    'Encrypted or password-protected PDFs are not supported. Please upload an unlocked PDF.',
+  'Nội dung văn bản vượt quá giới hạn 200 KB. Vui lòng rút gọn bài giảng.':
+    'Text content exceeds the 200 KB limit. Please shorten the lecture material.',
+  'File TXT chứa dữ liệu nhị phân không hợp lệ. Chỉ hỗ trợ file văn bản UTF-8.':
+    'TXT file contains invalid binary data. Only UTF-8 plain text files are supported.',
+  'Không thể đọc file TXT bằng bảng mã UTF-8. Vui lòng lưu lại file dưới dạng UTF-8.':
+    'Could not decode TXT file as UTF-8. Please save it with UTF-8 encoding.',
+  'File TXT không có nội dung văn bản.': 'The TXT file has no text content.',
+  'Định dạng file không được hỗ trợ. Chỉ chấp nhận file PDF hoặc TXT (UTF-8).':
+    'Unsupported file type. Only PDF or UTF-8 TXT files are accepted.',
+  'Không thể đọc file vừa chọn. Vui lòng thử lại.': 'Could not read the selected file. Please try again.',
+  'Không tìm thấy dữ liệu PDF của bài giảng.': 'Lecture PDF data was not found.',
+  'Dữ liệu PDF bị trống hoặc hỏng.': 'Stored PDF data is empty or corrupted.',
+  'Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT.':
+    'Please paste lecture content or upload a PDF/TXT file.',
+  'Tài liệu bài giảng quá dài so với giới hạn xử lý AI. Vui lòng tách chương hoặc rút gọn nội dung.':
+    'Lecture material exceeds the AI token limit. Please split or shorten the content.',
+  'AI phản hồi quá lâu (hết thời gian chờ). Vui lòng thử lại sau ít phút.':
+    'AI request timed out. Please try again in a moment.',
+  'Hệ thống AI đang vượt hạn mức gọi (quota). Vui lòng chờ một lát rồi thử lại.':
+    'AI quota or rate limit exceeded. Please wait a moment and try again.',
+  'Chưa cấu hình hoặc khóa GEMINI_API_KEY trên máy chủ không hợp lệ.':
+    'GEMINI_API_KEY is missing or invalid on the server.',
+  'Chưa cấu hình GEMINI_API_KEY trên máy chủ nên chưa thể gọi AI.':
+    'GEMINI_API_KEY is not configured on the server.',
+  'Chưa cấu hình GEMINI_API_KEY trên máy chủ nên chưa thể tạo đề thi thử.':
+    'GEMINI_API_KEY is not configured on the server to generate practice tests.',
+  'Tài liệu bài giảng quá lớn so với giới hạn AI. Vui lòng rút gọn hoặc tải file nhỏ hơn.':
+    'Lecture material is too large for the AI limit. Please shorten it or upload a smaller file.',
+  'Nội dung phản hồi bị bộ lọc an toàn của AI chặn. Vui lòng kiểm tra lại tài liệu bài giảng.':
+    'AI response was blocked by safety filters. Please review the lecture material.',
+  'Không thể kết nối dịch vụ AI lúc này. Vui lòng thử lại.':
+    'Could not connect to the AI service right now. Please try again.',
+  'Vui lòng nhập môn học, tên bài hoặc cung cấp nội dung bài giảng để AI gợi ý format.':
+    'Please provide a subject, title, or lecture material so AI can suggest a format.',
+  'AI không trả về gợi ý format hợp lệ. Vui lòng thử lại.':
+    'AI did not return a valid format suggestion. Please try again.',
+  'Không thể nhận gợi ý format từ AI. Vui lòng thử lại.':
+    'Could not get a format suggestion from AI. Please try again.',
+  'Cơ sở dữ liệu chưa được cấu hình để đọc nội dung bài giảng.':
+    'Database is not configured to load lecture material.',
+  'Bảng lưu bài giảng kiểm tra 15 phút chưa được tạo trên cơ sở dữ liệu (cần chạy migration 20261203100000_test15.sql).':
+    'The 15-minute test tables are missing in the database (run migration 20261203100000_test15.sql).',
+  'Không thể tải tài liệu bài giảng từ cơ sở dữ liệu.':
+    'Could not load lecture material from the database.',
+  'Giáo viên chưa đính kèm nội dung bài giảng cho bài kiểm tra 15 phút này.':
+    'The teacher has not attached lecture material to this 15-minute test yet.',
+  'Đề AI sinh ra chưa đạt chuẩn kiểm tra (số câu, đáp án hoặc tổng 15 phút) sau 1 lần thử lại. Vui lòng bấm tạo đề lại.':
+    'AI output failed test validation (question count, options/answers, or 15-minute total) after one retry. Please try generating again.',
+  'Không thể tạo đề thi thử lúc này. Vui lòng thử lại.':
+    'Could not generate a practice test right now. Please try again.',
+  'Bạn thao tác quá nhanh (giới hạn {limit} lượt AI/phút). Vui lòng chờ {seconds} giây rồi thử lại.':
+    'Too many AI requests (limit {limit}/min). Please wait {seconds}s and try again.',
+  'Hệ thống AI đang bận (đạt giới hạn chung của lớp). Vui lòng chờ {seconds} giây rồi thử lại.':
+    'The AI service is busy (shared class limit reached). Please wait {seconds}s and try again.',
+  'Dữ liệu gửi lên vượt quá dung lượng tối đa cho phép. Vui lòng rút gọn hoặc chọn file nhỏ hơn.':
+    'Request payload exceeds the maximum allowed size. Please shorten the text or choose a smaller file.',
+  'Dữ liệu biểu mẫu gửi lên không hợp lệ.': 'Invalid form data payload.',
+  'Dữ liệu JSON gửi lên không hợp lệ.': 'Invalid JSON request payload.',
+  'Thông tin mô tả bài kiểm tra (tiêu đề, format hoặc ghi chú trọng tâm) vượt quá độ dài cho phép.':
+    'Test metadata (title, desired format, or emphasised topics) exceeds the maximum allowed length.',
+  'Thiếu mã bài kiểm tra 15 phút để lưu tài liệu bài giảng.':
+    'Missing 15-minute test task ID to save lecture material.',
+  'Cơ sở dữ liệu chưa được cấu hình để lưu nội dung bài giảng.':
+    'Database is not configured to store lecture material.',
+  'Không thể lưu tài liệu bài giảng vào cơ sở dữ liệu.':
+    'Could not save lecture material to the database.',
+  'Bài kiểm tra 15 phút được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày ôn tập hợp lệ, trong khi ngày ôn tập rơi vào {studyDate} (trước ngày kiểm tra {deadline}).':
+    'Assigned after {hour}:00, so today ({today}) is no longer a valid study day, yet the 15-minute test prep falls on {studyDate} (the day before the {deadline} test).',
+  'Ngày ôn tập của bài kiểm tra 15 phút ({studyDate}, trước ngày kiểm tra {deadline}) sớm hơn ngày bắt đầu làm bài {start}.':
+    'The 15-minute test study day ({studyDate}, before the {deadline} test) is earlier than the {start} start date.',
+  'Dời ngày kiểm tra': 'Move test date',
+  'Xác Nhận Ghi Đè & Cập Nhật': 'Confirm override & update',
+  'Xác Nhận Cập Nhật': 'Confirm update',
+  '0.50 LU lý thuyết — sẽ mở xem trước Workmap trước khi lưu':
+    '0.50 theoretical LU — will open Workmap preview before saving',
+  'Đã xếp lịch bài kiểm tra, nhưng chưa lưu được tài liệu bài giảng!':
+    'Test scheduled, but the lecture material could not be saved!',
+  'đã được lưu trên Workmap (0.50 LU lý thuyết). Bản nháp bài giảng của thầy/cô vẫn được giữ nguyên — hãy chỉnh sửa nếu cần rồi bấm thử lại để đính kèm vào đúng bài này mà không cộng thêm LU.':
+    'is already on the Workmap (0.50 theoretical LU). Your lecture draft is preserved — adjust it if needed and retry attaching it to this test without adding LU again.',
+  'Lưu ý: Bảng lưu tài liệu bài giảng kiểm tra 15 phút chưa có trên cơ sở dữ liệu. Vui lòng áp dụng migration 20261203100000_test15.sql rồi bấm thử lưu lại.':
+    'Note: The 15-minute test material table is missing in the database. Apply migration 20261203100000_test15.sql and click retry.',
+  'Bỏ qua & Tạo Bài Tập Mới': 'Skip & create a new assignment',
+  'Đang lưu tài liệu bài giảng...': 'Saving lecture material...',
+  'Thử lưu lại tài liệu bài giảng (không cộng thêm LU)': 'Retry saving lecture material (no extra LU)',
+  'Điểm trắc nghiệm:': 'MCQ score:',
+  'Đã nộp · Tự đối chiếu đáp án': 'Submitted · Self-review',
+  'Chưa lưu kết quả': 'Result not saved',
+  'Đang lưu kết quả...': 'Saving result...',
+  'Chưa lưu được kết quả. Em có thể thử lại.': 'Your result could not be saved. You can retry.',
+  'Thử lưu kết quả lại': 'Retry saving result',
+  'Đang làm dở': 'In progress',
+  'Hết giờ lượt cũ': 'Previous attempt expired',
+  'Tiếp tục làm': 'Resume attempt',
+  'Làm lại (lượt mới)': 'Retake (new attempt)',
+  '{correct}/{total} câu đúng ({percent}%)': '{correct}/{total} correct ({percent}%)',
+  'Trắc nghiệm: {correct}/{total} câu đúng ({percent}%)': 'MCQ score: {correct}/{total} correct ({percent}%)',
+  'Tự đối chiếu đáp án': 'Self-review',
+  'TN:': 'MCQ:',
 };
 
 export default EN;

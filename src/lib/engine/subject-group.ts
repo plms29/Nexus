@@ -10,7 +10,24 @@ const normalizeSubjectName = (subject?: string | null): string =>
     .replace(/[̀-ͯ]/g, '')
     .replace(/đ/gi, 'd')
     .toLowerCase()
+    .replace(/\s+/g, ' ')
     .trim();
+
+export const getSubjectKey = (subject?: string | null): string => {
+  const name = normalizeSubjectName(subject);
+  switch (name) {
+    case 'toan hoc': case 'math': case 'mathematics': return 'toan';
+    case 'ly': case 'li': case 'vat li': case 'physics': return 'vat ly';
+    case 'hoa': case 'chemistry': return 'hoa hoc';
+    case 'anh': case 'anh van': case 'english': return 'tieng anh';
+    case 'van': case 'van hoc': case 'literature': return 'ngu van';
+    case 'su': return 'lich su';
+    case 'dia': case 'dia li': return 'dia ly';
+    case 'sinh': return 'sinh hoc';
+    case 'tin': return 'tin hoc';
+    default: return name;
+  }
+};
 
 // Từ khóa nhận diện môn thuộc ban tự nhiên (Toán, Lý, Hóa, Sinh, Tin, Công nghệ)
 const NATURAL_KEYWORDS = ['toan', 'ly', 'vat ly', 'hoa', 'sinh', 'tin', 'cong nghe'];
@@ -23,7 +40,7 @@ const SOCIAL_KEYWORDS = [
 
 /**
  * Xác định môn học thuộc ban tự nhiên hay xã hội.
- * Dùng để ghi đúng subject_group cho mỗi mục workmap, phục vụ kiểm tra tỷ lệ 70/30 theo tuần.
+ * Dùng để ghi đúng subject_group cho mỗi mục workmap.
  * @param subject Tên môn học do giáo viên chọn (ví dụ: "Ngữ văn", "Vật lý")
  * @returns 'natural' hoặc 'social'; mặc định 'natural' nếu không nhận diện được
  */

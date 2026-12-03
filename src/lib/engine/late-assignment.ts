@@ -1,6 +1,8 @@
 import { format, addDays, parseISO, isBefore } from 'date-fns';
 import { now as demoNow } from '../demo-clock';
 import { fill, type Lang } from '../i18n/translate';
+import type { TaskType } from './types';
+import { test15StudyDate } from './workload';
 
 /** Sau giờ này thì ngày hôm đó coi như đã hết quỹ thời gian tự học của học sinh */
 export const LATE_ASSIGNMENT_HOUR = 19;
@@ -23,14 +25,17 @@ export interface LateAssignmentCheck {
  * Muốn giữ hạn gấp hơn thì giáo viên phải nhập lý do (ghi vào audit log).
  *
  * @param startDate Ngày giao dự kiến (yyyy-MM-dd)
- * @param deadline Hạn nộp dự kiến (yyyy-MM-dd)
+ * @param deadline Hạn nộp (hoặc ngày kiểm tra đối với test15) dự kiến (yyyy-MM-dd)
  * @param now Thời điểm hiện tại, truyền vào để kiểm thử được
+ * @param lang Ngôn ngữ thông báo
+ * @param taskType Dạng bài; với test15 thì kiểm tra theo ngày ôn tập (trước ngày kiểm tra 1 ngày)
  */
 export const checkLateAssignment = (
   startDate: string,
   deadline: string,
   now: Date = demoNow(),
-  lang: Lang = 'vi'
+  lang: Lang = 'vi',
+  taskType?: TaskType
 ): LateAssignmentCheck => {
   const today = format(now, 'yyyy-MM-dd');
   const isLate = now.getHours() >= LATE_ASSIGNMENT_HOUR;
@@ -41,28 +46,46 @@ export const checkLateAssignment = (
     ? format(addDays(parseISO(today), 1), 'yyyy-MM-dd')
     : (startDate > today ? startDate : today);
 
-  const suggestedDeadline = earliestWorkDate;
-  const isDeadlineTooTight = isBefore(parseISO(deadline), parseISO(earliestWorkDate));
+  const isTest15 = taskType === 'test15';
+  const effectiveWorkDeadline = isTest15 ? test15StudyDate(deadline) : deadline;
+  const suggestedDeadline = isTest15
+    ? format(addDays(parseISO(earliestWorkDate), 1), 'yyyy-MM-dd')
+    : earliestWorkDate;
+  const isDeadlineTooTight = isBefore(parseISO(effectiveWorkDeadline), parseISO(earliestWorkDate));
 
   let reason = '';
   if (isLate && startsToday) {
-    reason = isDeadlineTooTight
+    if (isDeadlineTooTight && isTest15) {
+      reason = fill(
+        'Bài kiểm tra 15 phút được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày ôn tập hợp lệ, trong khi ngày ôn tập rơi vào {studyDate} (trước ngày kiểm tra {deadline}).',
+        { hour: LATE_ASSIGNMENT_HOUR, today, studyDate: effectiveWorkDeadline, deadline },
+        lang
+      );
+    } else if (isDeadlineTooTight) {
+      reason = fill(
+        'Bài được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày làm bài hợp lệ, mà hạn nộp lại là {deadline}. Học sinh không còn ngày nào để làm bài.',
+        { hour: LATE_ASSIGNMENT_HOUR, today, deadline },
+        lang
+      );
+    } else {
+      reason = fill(
+        'Bài được giao sau {hour}:00 nên hôm nay ({today}) đã hết quỹ thời gian tự học. Lịch làm bài bắt đầu từ {start}.',
+        { hour: LATE_ASSIGNMENT_HOUR, today, start: earliestWorkDate },
+        lang
+      );
+    }
+  } else if (isDeadlineTooTight) {
+    reason = isTest15
       ? fill(
-          'Bài được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày làm bài hợp lệ, mà hạn nộp lại là {deadline}. Học sinh không còn ngày nào để làm bài.',
-          { hour: LATE_ASSIGNMENT_HOUR, today, deadline },
+          'Ngày ôn tập của bài kiểm tra 15 phút ({studyDate}, trước ngày kiểm tra {deadline}) sớm hơn ngày bắt đầu làm bài {start}.',
+          { studyDate: effectiveWorkDeadline, deadline, start: earliestWorkDate },
           lang
         )
       : fill(
-          'Bài được giao sau {hour}:00 nên hôm nay ({today}) đã hết quỹ thời gian tự học. Lịch làm bài bắt đầu từ {start}.',
-          { hour: LATE_ASSIGNMENT_HOUR, today, start: earliestWorkDate },
+          'Hạn nộp {deadline} sớm hơn ngày bắt đầu làm bài {start}.',
+          { deadline, start: earliestWorkDate },
           lang
         );
-  } else if (isDeadlineTooTight) {
-    reason = fill(
-      'Hạn nộp {deadline} sớm hơn ngày bắt đầu làm bài {start}.',
-      { deadline, start: earliestWorkDate },
-      lang
-    );
   }
 
   return { isLate: isLate && startsToday, earliestWorkDate, isDeadlineTooTight, suggestedDeadline, reason };

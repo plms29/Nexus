@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
-import { AuditLog, Task, WorkmapEntry } from './engine/types';
+import type { Schedule, TimeReport } from './engine/workload';
+import { AuditLog, ClassTrack, Task, WorkmapEntry } from './engine/types';
 import { DEFAULT_CLASS_ID, normalizeClassId } from './class-utils';
+import type { Test15Config, Test15PracticeTest } from './test15';
 
 export interface QuestionItem {
   id?: string;
@@ -155,17 +157,36 @@ export async function saveStudentProfile(userId: string, profile: { name: string
 }
 
 export async function fetchTasks(classId?: string) {
-  let query = supabase.from('tasks').select('*');
+  let query = supabase.from('tasks').select('*, questions(level)');
   const normalizedClassId = normalizeClassId(classId);
   if (normalizedClassId) {
     query = query.eq('class_id', normalizedClassId);
   }
   
-  const { data, error } = await query;
-  if (error) {
-    console.warn('Supabase missing table (tasks):', error.message);
-    return [];
+  const joined = await query;
+  let rows = joined.data;
+  if (joined.error) {
+    let fallback = supabase.from('tasks').select('*');
+    if (normalizedClassId) fallback = fallback.eq('class_id', normalizedClassId);
+    rows = (await fallback).data;
+    const quizzes = (rows ?? []).filter(row => row.type === 'quiz');
+    // Bound the URL and page through all levels before treating a quiz's CDC as known.
+    for (let i = 0; i < quizzes.length; i += 50) {
+      const batch = quizzes.slice(i, i + 50);
+      const levels = new Map<string, { level: string }[]>(batch.map(row => [row.id, []]));
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await supabase.from('questions').select('task_id, level')
+          .in('task_id', [...levels.keys()]).order('id').range(offset, offset + 499);
+        if (error) break;
+        for (const q of data) levels.get(q.task_id)?.push({ level: q.level });
+        if (data.length < 500) {
+          for (const row of batch) row.questions = levels.get(row.id);
+          break;
+        }
+      }
+    }
   }
+  const data = rows ?? [];
   
   return data.map((d: any) => ({
     id: d.id,
@@ -175,6 +196,8 @@ export async function fetchTasks(classId?: string) {
     subject_id: d.subject_id,
     deadline: d.deadline,
     isGroup: d.is_group,
+    is_optional: d.is_optional ?? false,
+    questions: d.questions,
     topic: d.topic,
     learning_objectives: d.learning_objectives,
     outline: d.outline || [],
@@ -239,6 +262,7 @@ export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
     is_outline_approved: task.is_outline_approved || false,
     teacher_name: task.teacher_name ?? user?.user_metadata?.name ?? null,
     student_groups: task.student_groups ?? null,
+    ...(task.is_optional && { is_optional: true }),
   };
 
   let taskData: any = null;
@@ -251,7 +275,7 @@ export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
   if (taskError) {
     console.warn('Initial task insert warning:', taskError.message);
     // If Supabase schema lacks the new columns (essay_steps/outline/is_outline_approved), retry without them
-    if (taskError.message?.includes('column') || taskError.message?.includes('schema cache')) {
+    if (!task.is_optional && (taskError.message?.includes('column') || taskError.message?.includes('schema cache'))) {
       const fallbackPayload = {
         id: task.id,
         title: task.title,
@@ -294,6 +318,7 @@ export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
       .insert(entriesToInsert);
 
     if (entriesError) {
+      await deleteTaskFromDb(task.id);
       console.error('Error inserting workmap entries:', entriesError.message);
       return { success: false, error: entriesError };
     }
@@ -309,6 +334,7 @@ export async function updateTaskInDb(taskId: string, updates: Partial<Task>) {
   if (updates.subject_id !== undefined) payload.subject_id = updates.subject_id;
   if (updates.deadline !== undefined) payload.deadline = updates.deadline;
   if (updates.isGroup !== undefined) payload.is_group = updates.isGroup;
+  if (updates.is_optional !== undefined) payload.is_optional = updates.is_optional;
   if (updates.type !== undefined) payload.type = updates.type;
 
   const { data, error } = await supabase
@@ -539,4 +565,268 @@ export async function fetchQuestionsForPackage(packageId: string): Promise<Quest
     return [];
   }
   return data as QuestionItem[];
+}
+
+export async function fetchCalibration(classId?: string) {
+  let tracks = supabase.from('class_settings').select('class_id, track');
+  if (classId) tracks = tracks.eq('class_id', normalizeClassId(classId));
+  const [trackResult, optionalColumn] = await Promise.all([
+    tracks, supabase.from('tasks').select('is_optional').limit(0),
+  ]);
+  const settings: Record<string, ClassTrack> = {};
+  for (const row of trackResult.data ?? []) settings[normalizeClassId(row.class_id)] = row.track;
+
+  const reports: TimeReport[] = [];
+  // PostgREST caps page size; partial class samples would bias K-class.
+  for (let offset = 0; ; offset += 500) {
+    let query = supabase.from('time_reports').select('*').order('id').range(offset, offset + 499);
+    if (classId) query = query.eq('class_id', normalizeClassId(classId));
+    const { data, error } = await query;
+    if (error) return { settings, reports: [], schemaWarning: true };
+    reports.push(...data);
+    if (data.length < 500) break;
+  }
+  return { settings, reports, schemaWarning: Boolean(trackResult.error || optionalColumn.error) };
+}
+
+export async function saveClassTrack(classId: string, track: ClassTrack) {
+  const { error } = await supabase.from('class_settings').upsert({
+    class_id: normalizeClassId(classId), track, updated_at: new Date().toISOString(),
+  }, { onConflict: 'class_id' });
+  return !error;
+}
+
+export async function saveTimeReport(report: TimeReport) {
+  const { error } = await supabase.from('time_reports').upsert({
+    ...report, class_id: normalizeClassId(report.class_id),
+  }, { onConflict: 'class_id,task_key,student_name' });
+  return !error;
+}
+
+export type OverrideAudit = Pick<AuditLog, 'reason' | 'severity' | 'excess_minutes'>;
+
+export async function persistSchedules(plans: Schedule[], questions: QuestionItem[], audit?: OverrideAudit) {
+  const { error } = await supabase.rpc('save_workload_plan', { plans, quiz: questions, audit: audit ?? null });
+  if (!error) return true;
+  // Older demo installations can still assign ordinary tasks with the existing schema.
+  const [{ task, entries }] = plans;
+  if (error.code !== 'PGRST202' || plans.length !== 1 || task.is_optional) return false;
+  if (!(await saveScheduledTask(task, entries)).success) return false;
+  for (const question of questions) {
+    const result = await saveQuestionInDb({ ...question, id: undefined, package_id: null, task_id: task.id });
+    if (!result.success) {
+      await deleteTaskFromDb(task.id);
+      return false;
+    }
+  }
+  if (audit && !(await saveAuditLog({ ...audit, task_id: task.id, task_title: task.title,
+    class_id: task.class_id, subject_id: task.subject_id, deadline: task.deadline })).success) {
+    await deleteTaskFromDb(task.id);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Atomically update an existing task (e.g., moving a 15-minute test date) and replace its workmap entries.
+ */
+export async function persistTaskReschedule(plans: Schedule[], audit?: OverrideAudit) {
+  if (plans.length === 0) return false;
+  const { error } = await supabase.rpc('update_workload_plan', { plans, audit: audit ?? null });
+  if (!error) return true;
+  return error.code === 'PGRST202' || error.code === '42883' ? 'missingMigration' as const : false;
+}
+
+/* 15-Minute Test API (graceful if migration 20261203100000_test15.sql is not yet applied) */
+
+function isMissingSchemaError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code || '';
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === '42703' ||
+    code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache') ||
+    msg.includes('could not find the table')
+  );
+}
+
+export async function saveTest15Config(
+  config: Test15Config,
+  lang: 'vi' | 'en' = 'vi'
+): Promise<{
+  success: boolean;
+  missingSchema?: boolean;
+  error?: string;
+}> {
+  try {
+    const res = await fetch('/api/test15/config', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-lang': lang,
+      },
+      body: JSON.stringify({
+        task_id: config.task_id,
+        source_type: config.source_type,
+        source_filename: config.source_filename ?? null,
+        source_text: config.source_text ?? null,
+        source_pdf_base64: config.source_pdf_base64 ?? null,
+        desired_format: config.desired_format || '',
+        focus_notes: config.focus_notes || '',
+        lang,
+      }),
+    });
+
+    const data = (await res.json().catch(() => ({}))) as {
+      success?: boolean;
+      missingSchema?: boolean;
+      error?: string;
+    };
+
+    if (!res.ok || !data.success) {
+      return {
+        success: false,
+        missingSchema: Boolean(data.missingSchema),
+        error: data.error || `HTTP ${res.status}`,
+      };
+    }
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
+  }
+}
+
+export async function fetchTest15Config(taskId: string): Promise<{
+  config: Test15Config | null;
+  missingSchema?: boolean;
+}> {
+  try {
+    const { data, error } = await supabase
+      .from('test15_configs')
+      .select('task_id, source_type, source_filename, source_text, desired_format, focus_notes, created_at, updated_at')
+      .eq('task_id', taskId)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingSchemaError(error)) return { config: null, missingSchema: true };
+      return { config: null };
+    }
+    return { config: (data as Test15Config | null) ?? null };
+  } catch {
+    return { config: null };
+  }
+}
+
+export async function fetchTest15PracticeTests(taskId: string, studentName: string): Promise<{
+  tests: Test15PracticeTest[];
+  missingSchema?: boolean;
+}> {
+  // shortcut: client-side student_name filter without auth/RLS (science-fair demo scope).
+  const trimmedStudent = (studentName || '').trim();
+  if (!trimmedStudent) {
+    return { tests: [] };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('test15_practice_tests')
+      .select('*')
+      .eq('task_id', taskId)
+      .eq('student_name', trimmedStudent)
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (error) {
+      if (isMissingSchemaError(error)) return { tests: [], missingSchema: true };
+      return { tests: [] };
+    }
+
+    const tests: Test15PracticeTest[] = (data ?? []).map((row: any) => ({
+      id: row.id,
+      task_id: row.task_id,
+      student_name: row.student_name ?? '',
+      title: row.title,
+      durationSeconds: Number(row.duration_seconds) || 900,
+      questions: Array.isArray(row.questions) ? row.questions : [],
+      missingTopics: Array.isArray(row.missing_topics) ? row.missing_topics : [],
+      score: row.score ?? null,
+      total_questions: row.total_questions ?? null,
+      submitted_at: row.submitted_at ?? null,
+      created_at: row.created_at,
+    }));
+    return { tests };
+  } catch {
+    return { tests: [] };
+  }
+}
+
+export async function saveTest15PracticeTest(
+  taskId: string,
+  studentName: string,
+  test: Test15PracticeTest
+): Promise<{ success: boolean; id?: string; createdAt?: string; missingSchema?: boolean }> {
+  try {
+    const { data, error } = await supabase
+      .from('test15_practice_tests')
+      .insert({
+        task_id: taskId,
+        student_name: studentName.trim(),
+        title: test.title,
+        duration_seconds: test.durationSeconds,
+        questions: test.questions,
+        missing_topics: test.missingTopics,
+      })
+      .select('id, created_at')
+      .single();
+
+    if (error) {
+      if (isMissingSchemaError(error)) return { success: false, missingSchema: true };
+      return { success: false };
+    }
+    return {
+      success: true,
+      id: data?.id ? String(data.id) : undefined,
+      createdAt: data?.created_at ? String(data.created_at) : undefined,
+    };
+  } catch {
+    return { success: false };
+  }
+}
+
+export async function updateTest15PracticeTestScore(
+  practiceTestId: string,
+  score: number | null,
+  totalQuestions: number | null,
+  studentName: string,
+  submittedAt: string
+): Promise<{ success: boolean; missingSchema?: boolean }> {
+  // shortcut: demo-only client score write without server-side grading or auth.
+  try {
+    let query = supabase
+      .from('test15_practice_tests')
+      .update({
+        score,
+        total_questions: totalQuestions,
+        submitted_at: submittedAt,
+      })
+      .eq('id', practiceTestId);
+
+    const trimmedStudent = (studentName || '').trim();
+    if (trimmedStudent) {
+      query = query.eq('student_name', trimmedStudent);
+    }
+
+    const { data, error } = await query.select('id').maybeSingle();
+
+    if (error) {
+      if (isMissingSchemaError(error)) return { success: false, missingSchema: true };
+      return { success: false };
+    }
+    return { success: Boolean(data) };
+  } catch {
+    return { success: false };
+  }
 }

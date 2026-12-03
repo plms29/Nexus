@@ -19,6 +19,9 @@ import {
 import clsx from 'clsx';
 import { format, addDays } from 'date-fns';
 import { now } from '@/lib/demo-clock';
+import { useWorkload } from '@/store/useWorkload';
+import { exceedsLoadCap } from '@/lib/engine/detector';
+import { WorkloadFigures, OptionalBadge, WeeklyLoad } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { Task } from '@/lib/engine/types';
 import { normalizeClassId, resolveStudentClassId } from '@/lib/class-utils';
@@ -27,18 +30,21 @@ interface StudentWorkmapDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectQuizTask: (task: Task) => void;
-  onSelectEssayTask: (task: any) => void;
+  onSelectEssayTask: (task: Task) => void;
+  onSelectTest15Task?: (task: Task) => void;
 }
 
 export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps> = ({
   isOpen,
   onClose,
   onSelectQuizTask,
-  onSelectEssayTask
+  onSelectEssayTask,
+  onSelectTest15Task,
 }) => {
   const tr = useTranslate();
   const dateLocale = useDateLocale();
-  const { tasks, workmap, studentProfile, classes } = useStore();
+  const { projected: workmap, weekLU } = useWorkload();
+  const { tasks, studentProfile, classes } = useStore();
 
   const studentClass = resolveStudentClassId(studentProfile.classId);
   const [selectedClass, setSelectedClass] = useState<string>(studentClass || '');
@@ -109,7 +115,7 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
         return true;
       });
 
-      const dayTasks: any[] = [];
+      const dayTasks: { task: Task; entry: typeof workmap[number] | null; id: string }[] = [];
       dayEntries.forEach((e, idx) => {
         const task = tasks.find(t => t.id === e.task_id);
         if (task) {
@@ -125,7 +131,7 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
       tasks.forEach(t => {
         if (selectedClass !== 'all' && normalizeClassId(t.class_id) !== normalizeClassId(selectedClass)) return;
         if (t.deadline === dateStr) {
-          if (!dayTasks.some(dt => dt.task.id === t.id)) {
+          if (!workmap.some(e => e.task_id === t.id)) {
             dayTasks.push({
               entry: null,
               task: t,
@@ -255,8 +261,8 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
           {/* Scrollable Day Cards Content */}
           <div className="p-6 overflow-y-auto space-y-4 flex-1">
             {dayItems.map((item) => {
-              const isOverloaded = item.totalLU > 5.0;
-              const isWarning = item.totalLU > 3.5 && item.totalLU <= 5.0;
+              const isOverloaded = exceedsLoadCap(item.totalLU, 5);
+              const isWarning = item.totalLU > 3.5 && !isOverloaded;
 
               return (
                 <div
@@ -284,7 +290,7 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
                           )}
                         </div>
                         <p className="text-xs text-slate-500 font-semibold mt-0.5">
-                          {tr("Số môn giao:")} {item.dayTasks.length} {tr("bài tập • Tổng thời gian:")} {item.totalMinutes} {tr("phút")}
+                          {tr("Số môn giao:")} {item.dayTasks.length} {tr("bài tập • Tổng thời gian:")} {Math.round(item.totalMinutes)} {tr("phút")}
                         </p>
                       </div>
                     </div>
@@ -293,11 +299,12 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
                     <div className="flex items-center gap-3 self-end sm:self-auto">
                       <div className="text-right">
                         <div className="text-[10px] font-black uppercase text-slate-400">{tr("TỔNG LU NGÀY")}</div>
+                        <WeeklyLoad lu={weekLU(studentClass || selectedClass, item.dateStr)} />
                         <div className="text-base font-black text-slate-900">
                           <span className={clsx(
                             isOverloaded ? "text-rose-600" : isWarning ? "text-amber-600" : "text-blue-600"
                           )}>
-                            {item.totalLU.toFixed(1)}
+                            {item.totalLU.toFixed(2)}
                           </span>
                           <span className="text-slate-400 text-xs"> / 5.0 LU</span>
                         </div>
@@ -325,38 +332,41 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {item.dayTasks.map(({ task, entry, id }) => (
-                        <div
+                        <button
                           key={id}
+                          type="button"
                           onClick={() => {
                             if (task.type === 'quiz') {
                               onSelectQuizTask(task);
+                            } else if (task.type === 'test15' && onSelectTest15Task) {
+                              onSelectTest15Task(task);
                             } else {
                               onSelectEssayTask(task);
                             }
                           }}
-                          className="bg-slate-50 hover:bg-slate-100/80 p-4 rounded-2xl border border-slate-200/80 cursor-pointer transition-all space-y-2 group"
+                          className="w-full text-left bg-slate-50 hover:bg-slate-100/80 p-4 rounded-2xl border border-slate-200/80 cursor-pointer transition-all space-y-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
                         >
-                          <div className="flex items-center justify-between">
+                          <span className="flex items-center justify-between">
                             <span className="bg-purple-100 text-purple-700 text-[10px] font-black px-2.5 py-0.5 rounded-md">
                               {tr(task.subject_id) || tr("Tin học")}
                             </span>
                             <span className="bg-white border border-slate-200 text-slate-700 text-[10px] font-black px-2.5 py-0.5 rounded-md">
-                              {entry?.lu ? `${entry.lu} LU (${entry.minutes} ${tr("phút")})` : task.type === 'quiz' ? '1.5 LU (45m)' : '2.5 LU (75m)'}
+                              {entry ? <WorkloadFigures load={entry} /> : tr('Chưa xếp lịch')}
                             </span>
-                          </div>
+                          </span>
 
-                          <div className="font-extrabold text-sm text-slate-900 group-hover:text-indigo-600 transition-colors">
-                            {tr(task.title)}
-                          </div>
+                          <span className="block font-extrabold text-sm text-slate-900 group-hover:text-indigo-600 transition-colors">
+                            {tr(task.title)} {task.is_optional && <OptionalBadge />}
+                          </span>
 
-                          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500 pt-1 border-t border-slate-200/60">
+                          <span className="flex items-center justify-between text-[11px] font-extrabold text-slate-500 pt-1 border-t border-slate-200/60">
                             <span>{tr("Lớp:")} {task.class_id}</span>
                             <span className="flex items-center gap-1 text-indigo-600 font-black">
                               <Clock className="w-3 h-3" />
-                              {tr("Hạn nộp:")} {task.deadline || '25/07/2026'}
+                              {task.type === 'test15' ? tr("Ngày kiểm tra:") : tr("Hạn nộp:")} {task.deadline || '25/07/2026'}
                             </span>
-                          </div>
-                        </div>
+                          </span>
+                        </button>
                       ))}
                     </div>
                   )}

@@ -22,8 +22,10 @@ export const TASK_TYPE_OPTIONS: {
   label: string;
   decomposable: boolean;
   groupOnly?: boolean;
+  individualOnly?: boolean;
 }[] = [
   { value: 'quiz', label: 'Trắc nghiệm (nguyên khối)', decomposable: false },
+  { value: 'test15', label: 'Kiểm tra 15 phút', decomposable: false, individualOnly: true },
   { value: 'short_exercise', label: 'Tự luận (nguyên khối)', decomposable: false },
   { value: 'chart', label: 'Vẽ biểu đồ', decomposable: true },
   { value: 'mindmap_short', label: 'Sơ đồ tư duy (1-2 bài)', decomposable: false },

@@ -34,10 +34,14 @@ import { format } from 'date-fns';
 import { now } from '@/lib/demo-clock';
 import { StudentOnboardingModal } from '@/components/student/StudentOnboardingModal';
 import { StudentQuizPlayerModal } from '@/components/student/StudentQuizPlayerModal';
+import { StudentTest15Modal } from '@/components/student/StudentTest15Modal';
 import { StudentWorkmapDetailModal } from '@/components/student/StudentWorkmapDetailModal';
 import { StudentGroupCard } from '@/components/student/StudentGroupCard';
 import { normalizeClassId, resolveStudentClassId } from '@/lib/class-utils';
-import { calculateLU } from '@/lib/engine/calculator';
+import { useWorkload } from '@/store/useWorkload';
+import { exceedsLoadCap } from '@/lib/engine/detector';
+import { WorkloadFigures, OptionalBadge, WeeklyLoad, CalibrationWarning } from '@/components/WorkloadFigures';
+import { TimeReportForm } from '@/components/student/TimeReportForm';
 import { TASK_TYPE_OPTIONS, getTaskTypeLabel } from '@/lib/engine/task-templates';
 
 type SubjectColor = 'red' | 'green' | 'blue' | 'teal' | 'pink' | 'yellow' | 'purple' | 'orange';
@@ -48,9 +52,10 @@ interface TaskBlock {
   title: string;
   lu: number;
   /** Số phút thật của mục workmap, tránh hiển thị lệch khi làm tròn LU */
-  minutes?: number;
+  load?: ReturnType<ReturnType<typeof useWorkload>['measure']>;
   color: SubjectColor;
   isQuiz?: boolean;
+  isTest15?: boolean;
   isEssay?: boolean;
   taskRef?: Task;
   stepName?: string;
@@ -59,6 +64,8 @@ interface TaskBlock {
 interface DayColumn {
   dayName: string;
   dateStr: string;
+  isoDate: string;
+  totalLU: number;
   isToday?: boolean;
   tasks: TaskBlock[];
 }
@@ -88,7 +95,9 @@ const badgeStyles: Record<SubjectColor, string> = {
 export default function StudentWorkmap() {
   const tr = useTranslate();
   const router = useRouter();
-  const { tasks, workmap, loadStudentData, studentProfile, setStudentProfile, quizResults } = useStore();
+  const workload = useWorkload();
+  const workmap = workload.projected;
+  const { tasks, loadStudentData, studentProfile, setStudentProfile, quizResults } = useStore();
 
   const [activeTab, setActiveTab] = useState<'workmap' | 'assignments'>('workmap');
   const [pastDaysView, setPastDaysView] = useState<'compact' | 'full'>('compact');
@@ -96,6 +105,7 @@ export default function StudentWorkmap() {
 
   const [selectedEssayTask, setSelectedEssayTask] = useState<TaskBlock | null>(null);
   const [selectedQuizTask, setSelectedQuizTask] = useState<Task | null>(null);
+  const [selectedTest15Task, setSelectedTest15Task] = useState<Task | null>(null);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
   const autoOpenedOnboarding = useRef(false);
   const [checkedOutlineIds, setCheckedOutlineIds] = useState<Record<string, boolean>>({});
@@ -174,17 +184,15 @@ export default function StudentWorkmap() {
       dayEntries.forEach((entry, idx) => {
         const task = tasks.find(t => t.id === entry.task_id);
         if (task) {
-          const rawLu = Number(entry.lu) || (task.type === 'quiz' ? 1.5 : 2.5);
-          const roundedLu = Math.round(rawLu * 10) / 10;
           taskBlocks.push({
             id: `${entry.task_id}-${entry.step_name || idx}`,
             subject: task.subject_id || 'MÔN HỌC',
             title: entry.step_name ? `${tr(task.title)} (${tr(entry.step_name)})` : tr(task.title),
-            lu: roundedLu,
-            minutes: Number(entry.minutes) || Math.round(rawLu * 30),
-            color: task.subject_id === 'Ngữ văn' ? 'blue' : task.subject_id === 'Tiếng Anh' ? 'purple' : task.type === 'quiz' ? 'yellow' : 'teal',
-            isEssay: task.type !== 'quiz',
+            lu: entry.lu, load: entry,
+            color: task.type === 'test15' ? 'orange' : task.subject_id === 'Ngữ văn' ? 'blue' : task.subject_id === 'Tiếng Anh' ? 'purple' : task.type === 'quiz' ? 'yellow' : 'teal',
+            isEssay: task.type !== 'quiz' && task.type !== 'test15',
             isQuiz: task.type === 'quiz',
+            isTest15: task.type === 'test15',
             taskRef: task,
             stepName: entry.step_name
           });
@@ -203,10 +211,11 @@ export default function StudentWorkmap() {
                 id: t.id,
                 subject: t.subject_id || 'MÔN HỌC',
                 title: t.title,
-                lu: t.type === 'quiz' ? 1.5 : 2.5,
-                color: t.subject_id === 'Ngữ văn' ? 'blue' : t.subject_id === 'Tiếng Anh' ? 'purple' : t.type === 'quiz' ? 'yellow' : 'teal',
-                isEssay: t.type !== 'quiz',
+                lu: 0,
+                color: t.type === 'test15' ? 'orange' : t.subject_id === 'Ngữ văn' ? 'blue' : t.subject_id === 'Tiếng Anh' ? 'purple' : t.type === 'quiz' ? 'yellow' : 'teal',
+                isEssay: t.type !== 'quiz' && t.type !== 'test15',
                 isQuiz: t.type === 'quiz',
+                isTest15: t.type === 'test15',
                 taskRef: t
               });
             }
@@ -217,6 +226,8 @@ export default function StudentWorkmap() {
       cols.push({
         dayName,
         dateStr: dateDisplay,
+        isoDate: dateStrYmd,
+        totalLU: dayEntries.reduce((sum, e) => sum + e.lu, 0),
         isToday,
         tasks: taskBlocks
       });
@@ -343,6 +354,7 @@ export default function StudentWorkmap() {
 
       {/* Main Content Area */}
       <div className="flex-1 p-6 sm:p-8 max-w-[1600px] mx-auto w-full overflow-x-auto">
+        <CalibrationWarning />
         {/* Navigation Tab Bar (Tab 1: Lịch Workmap, Tab 2: Làm Bài & Bài Tập) */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-200 mb-6 pb-2 gap-3">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
@@ -445,9 +457,9 @@ export default function StudentWorkmap() {
         {/* Workmap Day Columns Grid Timeline */}
         <div className="flex gap-4 min-w-max pb-8">
           {dayColumns.map((col, idx) => {
-            const totalLU = col.tasks.reduce((sum, t) => sum + t.lu, 0);
-            const isOverloaded = totalLU > 5.0;
-            const isWarning = totalLU > 3.5 && totalLU <= 5.0;
+            const totalLU = col.totalLU;
+            const isOverloaded = exceedsLoadCap(totalLU, 5);
+            const isWarning = totalLU > 3.5 && !isOverloaded;
 
             return (
               <div key={idx} className="flex flex-col gap-4 w-[210px] shrink-0">
@@ -472,7 +484,7 @@ export default function StudentWorkmap() {
                       <span className={clsx(
                         isOverloaded ? "text-rose-500 font-bold" : isWarning ? "text-amber-500" : col.isToday ? "text-white" : "text-emerald-600"
                       )}>
-                        {totalLU.toFixed(1)} / 5.0 LU
+                        {totalLU.toFixed(2)} / 5.0 LU
                       </span>
                     </div>
                     <div className="w-full bg-slate-200/60 h-2 rounded-full overflow-hidden p-0.5">
@@ -493,6 +505,7 @@ export default function StudentWorkmap() {
                   )}
                 </div>
 
+                <WeeklyLoad lu={workload.weekLU(studentProfile.classId, col.isoDate)} />
                 {/* Day Tasks List */}
                 <div className="flex flex-col gap-3">
                   {col.tasks.length === 0 ? (
@@ -501,11 +514,12 @@ export default function StudentWorkmap() {
                     </div>
                   ) : (
                     col.tasks.map(task => {
-                      const quizRes = task.isQuiz && task.taskRef ? quizResults[task.taskRef.id] : null;
+                      const quizRes = (task.isQuiz || task.isTest15) && task.taskRef ? quizResults[task.taskRef.id] : null;
 
                       return (
-                        <div 
-                          key={task.id} 
+                        <button
+                          key={task.id}
+                          type="button"
                           onClick={() => {
                             if (task.isQuiz) {
                               const targetTask: Task = task.taskRef || {
@@ -518,48 +532,60 @@ export default function StudentWorkmap() {
                                 isGroup: false
                               };
                               setSelectedQuizTask(targetTask);
+                            } else if (task.isTest15 && task.taskRef) {
+                              setSelectedTest15Task(task.taskRef);
                             } else {
                               setSelectedEssayTask(task);
                             }
                           }}
                           className={clsx(
-                            "rounded-2xl p-4 cursor-pointer transition-all hover:scale-[1.03] active:scale-95 group border border-transparent shadow-md relative overflow-hidden",
+                            "w-full text-left rounded-2xl p-4 cursor-pointer transition-all hover:scale-[1.03] active:scale-95 group border border-transparent shadow-md relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2",
                             colorStyles[task.color]
                           )}
                         >
-                          <div className="text-[10px] font-black uppercase opacity-90 mb-1 flex items-center justify-between">
+                          <span className="text-[10px] font-black uppercase opacity-90 mb-1 flex items-center justify-between">
                             <span>{tr(task.subject).toUpperCase()}</span>
                             {task.isQuiz ? (
                               <span className="bg-amber-300 text-amber-950 text-[9px] px-1.5 py-0.5 rounded-md font-black flex items-center gap-1 shadow-2xs">
                                 <Play className="w-2.5 h-2.5 fill-amber-950" /> Quiz
+                              </span>
+                            ) : task.isTest15 ? (
+                              <span className="bg-white/25 text-white text-[9px] px-1.5 py-0.5 rounded-md font-black flex items-center gap-1 shadow-2xs">
+                                <Clock className="w-2.5 h-2.5" /> {tr("KT 15p")}
                               </span>
                             ) : task.isEssay ? (
                               <span className="bg-white/20 text-[9px] px-1.5 py-0.5 rounded-md font-black">
                                 Essay
                               </span>
                             ) : null}
-                          </div>
+                          </span>
 
-                          <div className="font-extrabold text-sm leading-snug mb-3 line-clamp-2">
-                            {tr(task.title)}
-                          </div>
+                          <span className="block font-extrabold text-sm leading-snug mb-3 line-clamp-2">
+                            {tr(task.title)} {task.taskRef?.is_optional && <OptionalBadge />}
+                          </span>
 
                           {quizRes && (
-                            <div className="mb-2 bg-emerald-900/40 text-emerald-100 text-[10px] font-black px-2 py-1 rounded-lg border border-emerald-300/30 flex items-center justify-between">
+                            <span className="mb-2 bg-emerald-900/40 text-emerald-100 text-[10px] font-black px-2 py-1 rounded-lg border border-emerald-300/30 flex items-center justify-between gap-1">
                               <span>{tr("🎯 Đã làm bài")}</span>
-                              <span>{quizRes.score}/{quizRes.totalQuestions} ({quizRes.percentage}%)</span>
-                            </div>
+                              <span>
+                                {quizRes.gradingMode === 'self_review' || quizRes.score === null || quizRes.percentage === null
+                                  ? tr('Tự đối chiếu đáp án')
+                                  : quizRes.gradingMode === 'mixed'
+                                  ? `${tr('TN:')} ${quizRes.score}/${quizRes.totalQuestions} (${quizRes.percentage}%)`
+                                  : `${quizRes.score}/${quizRes.totalQuestions} (${quizRes.percentage}%)`}
+                              </span>
+                            </span>
                           )}
 
-                          <div className="flex items-center justify-between pt-1.5 border-t border-white/20">
-                            <div className={clsx("text-[10px] px-2 py-0.5 rounded-lg font-black flex items-center gap-1", badgeStyles[task.color])}>
-                              {task.lu} LU ({task.minutes ?? Math.round(task.lu * 30)}m)
-                            </div>
-                            <span className="text-[10px] font-black underline opacity-90 group-hover:opacity-100 flex items-center gap-0.5">
-                              {task.isQuiz ? tr("Vào làm ngay ➔") : tr("Xem dàn ý ➔")}
+                          <span className="flex items-center justify-between pt-1.5 border-t border-white/20">
+                            <span className={clsx("text-[10px] px-2 py-0.5 rounded-lg font-black flex items-center gap-1", badgeStyles[task.color])}>
+                              {task.load ? <WorkloadFigures load={task.load} /> : tr('Chưa xếp lịch')}
                             </span>
-                          </div>
-                        </div>
+                            <span className="text-[10px] font-black underline opacity-90 group-hover:opacity-100 flex items-center gap-0.5">
+                              {task.isQuiz ? tr("Vào làm ngay ➔") : task.isTest15 ? tr("Luyện đề 15p ➔") : tr("Xem dàn ý ➔")}
+                            </span>
+                          </span>
+                        </button>
                       );
                     })
                   )}
@@ -658,9 +684,10 @@ export default function StudentWorkmap() {
               const quizRes = quizResults[task.id];
               const isDone = !!quizRes;
               // Tải thật của bài, cộng từ các mục workmap giáo viên đã xếp
-              const taskMinutes = workmap
+              const theoryMinutes = workmap
                 .filter(w => w.task_id === task.id)
-                .reduce((sum, w) => sum + Number(w.minutes), 0);
+                .reduce((sum, w) => sum + w.theoryMinutes, 0);
+              const load = workload.measure(theoryMinutes, task);
 
               return (
                 <div
@@ -674,32 +701,40 @@ export default function StudentWorkmap() {
                       </span>
                       <span className={clsx(
                         "text-[10px] font-black px-2.5 py-1 rounded-lg border flex items-center gap-1",
-                        task.type === 'quiz' 
-                          ? "bg-amber-50 text-amber-800 border-amber-200" 
+                        task.type === 'quiz'
+                          ? "bg-amber-50 text-amber-800 border-amber-200"
+                          : task.type === 'test15'
+                          ? "bg-orange-50 text-orange-800 border-orange-200"
                           : "bg-indigo-50 text-indigo-800 border-indigo-200"
                       )}>
-                        {task.type === 'quiz' ? '🎯 ' : '📝 '}{tr(getTaskTypeLabel(task.type))}
+                        {task.type === 'quiz' ? '🎯 ' : task.type === 'test15' ? '⏱️ ' : '📝 '}{tr(getTaskTypeLabel(task.type))}
                       </span>
                     </div>
 
                     <div>
                       <h3 className="font-extrabold text-base text-slate-900 leading-snug group-hover:text-indigo-600 transition-colors">
-                        {tr(task.title)}
+                        {tr(task.title)} {task.is_optional && <OptionalBadge />}
                       </h3>
                       <p className="text-xs text-slate-500 font-semibold mt-1 flex items-center gap-2">
                         <span>{tr("Lớp")} {task.class_id}</span>
                         <span>•</span>
                         <span className="flex items-center gap-1 text-slate-600">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {tr("Hạn nộp:")} {task.deadline || tr("Không giới hạn")}
+                          {task.type === 'test15' ? tr("Ngày kiểm tra:") : tr("Hạn nộp:")} {task.deadline || tr("Không giới hạn")}
                         </span>
                       </p>
                     </div>
 
                     {isDone && (
-                      <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl p-3 text-xs font-bold flex items-center justify-between">
+                      <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl p-3 text-xs font-bold flex items-center justify-between gap-2">
                         <span>{tr("🎯 Đã hoàn thành")}</span>
-                        <span className="font-black text-emerald-700">{quizRes.score}/{quizRes.totalQuestions} ({quizRes.percentage}%)</span>
+                        <span className="font-black text-emerald-700">
+                          {quizRes.gradingMode === 'self_review' || quizRes.score === null || quizRes.percentage === null
+                            ? tr('Tự đối chiếu đáp án')
+                            : quizRes.gradingMode === 'mixed'
+                            ? `${tr('TN:')} ${quizRes.score}/${quizRes.totalQuestions} (${quizRes.percentage}%)`
+                            : `${quizRes.score}/${quizRes.totalQuestions} (${quizRes.percentage}%)`}
+                        </span>
                       </div>
                     )}
 
@@ -707,15 +742,15 @@ export default function StudentWorkmap() {
                       <StudentGroupCard
                         plan={task.student_groups}
                         studentName={studentProfile.name}
-                        memberMinutes={taskMinutes}
+                        memberMinutes={load.minutes}
                       />
                     )}
                   </div>
 
+                  <TimeReportForm task={task} />
                   <div className="pt-5 border-t border-slate-100 mt-4 flex items-center justify-between gap-3">
                     <span className="text-xs font-extrabold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
-                      {taskMinutes > 0
-                        ? `${calculateLU(taskMinutes)} LU (${taskMinutes} ${tr("phút")})`
+                      {theoryMinutes > 0 ? <WorkloadFigures load={load} />
                         : tr("Chưa xếp lịch")}
                     </span>
 
@@ -724,12 +759,14 @@ export default function StudentWorkmap() {
                       onClick={() => {
                         if (task.type === 'quiz') {
                           setSelectedQuizTask(task);
+                        } else if (task.type === 'test15') {
+                          setSelectedTest15Task(task);
                         } else {
                           setSelectedEssayTask({
                             id: task.id,
                             subject: task.subject_id || 'Ngữ văn',
                             title: task.title,
-                            lu: 2.5,
+                            lu: 0,
                             color: 'blue',
                             isEssay: true,
                             taskRef: task
@@ -742,6 +779,11 @@ export default function StudentWorkmap() {
                         <>
                           <Play className="w-3.5 h-3.5 fill-white" />
                           <span>{isDone ? tr("Làm lại Quiz") : tr("Vào làm ngay")}</span>
+                        </>
+                      ) : task.type === 'test15' ? (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{tr("Tạo đề thi thử 15p")}</span>
                         </>
                       ) : (
                         <>
@@ -768,13 +810,17 @@ export default function StudentWorkmap() {
           setShowDetailWorkmapModal(false);
           setSelectedQuizTask(task);
         }}
+        onSelectTest15Task={(task) => {
+          setShowDetailWorkmapModal(false);
+          setSelectedTest15Task(task);
+        }}
         onSelectEssayTask={(task) => {
           setShowDetailWorkmapModal(false);
           setSelectedEssayTask({
             id: task.id,
             subject: task.subject_id || 'Ngữ văn',
             title: task.title,
-            lu: 2.5,
+            lu: 0,
             color: 'blue',
             isEssay: true,
             taskRef: task
@@ -793,6 +839,13 @@ export default function StudentWorkmap() {
         isOpen={!!selectedQuizTask}
         onClose={() => setSelectedQuizTask(null)}
         task={selectedQuizTask}
+      />
+
+      {/* Interactive 15-Minute Practice Test Modal */}
+      <StudentTest15Modal
+        isOpen={!!selectedTest15Task}
+        onClose={() => setSelectedTest15Task(null)}
+        task={selectedTest15Task}
       />
 
       {/* Essay Detail & Outline Guidance Modal */}

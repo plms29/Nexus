@@ -119,7 +119,7 @@ export default function AdminDashboard() {
               {criticalCount > 0 && <ShieldAlert className="w-6 h-6 text-rose-500" />}
             </div>
             <p className="text-[11px] font-semibold text-slate-500 mt-1">
-              {tr("Vượt trên 30 phút hoặc giao gấp sau 19:00")}
+              {tr("Vượt tải ngày trên 30 phút, vượt 25 LU/tuần hoặc giao gấp sau 19:00")}
             </p>
           </div>
 
@@ -248,7 +248,7 @@ export default function AdminDashboard() {
                     )}
                     {log.excess_minutes != null && log.excess_minutes > 0 && (
                       <span className="text-rose-600">
-                        {tr("Vượt")} {log.excess_minutes} {tr("phút so với ngưỡng 5 LU/ngày")}
+                        {tr("Vượt")} {Math.ceil(log.excess_minutes)} {tr("phút so với ngưỡng 5 LU/ngày")}
                       </span>
                     )}
                   </div>

@@ -1,25 +1,32 @@
 'use client';
-import { useTranslate } from '@/lib/i18n';
+import { useLanguage, useTranslate } from '@/lib/i18n';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useStore } from '@/store/useStore';
-import { TaskType, Task, StudentGroupPlan } from '@/lib/engine/types';
+import { TaskType, Task } from '@/lib/engine/types';
+import { useWorkload } from '@/store/useWorkload';
+import { checkLateAssignment } from '@/lib/engine/late-assignment';
+import { scheduleSteps, test15StudyDate, type Schedule } from '@/lib/engine/workload';
+import { WorkloadFigures } from '@/components/WorkloadFigures';
 import { WorkmapCalendar } from './WorkmapCalendar';
 import { WorkloadPreviewModal } from './WorkloadPreviewModal';
 import EssaySetup, { ProcessStepItem, OutlineItem } from './EssaySetup';
 import { 
   fetchQuestionPackages, 
   fetchQuestionsForPackage, 
-  saveQuestionInDb,
-  saveAuditLog,
+  saveTest15Config,
   QuestionPackage,
   QuestionItem
 } from '@/lib/api';
+import { Test15Setup, INITIAL_TEST15_DRAFT, type Test15DraftValue } from './Test15Setup';
+import { TEST15_MAX_TEXT_BYTES } from '@/lib/test15';
 import { 
+  AlertTriangle,
   Sparkles, 
   ArrowRight, 
   Clock, 
   Calendar as CalendarIcon, 
   CheckCircle2, 
+  Loader2,
   Plus, 
   ArrowLeft, 
   RotateCcw, 
@@ -38,9 +45,10 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DEFAULT_CLASS_ID, normalizeClassId } from '@/lib/class-utils';
 import {
-  DEFAULT_SECONDS_PER_LEVEL,
+  getSecondsPerLevel,
   LEVEL_LABELS,
   QUESTION_LEVELS,
+  TEST15_THEORY_MINUTES,
   calculateQuizDuration,
   type QuestionLevel,
 } from '@/lib/engine/calculator';
@@ -51,16 +59,7 @@ import {
   getTemplateSteps,
   isDecomposableType,
 } from '@/lib/engine/task-templates';
-import {
-  buildDateRange,
-  buildExistingMinutesByDate,
-  withPlannedDates,
-} from '@/lib/engine/step-scheduler';
-import {
-  GROUP_MEETING_STEP_NAME,
-  GROUP_REHEARSAL_STEP_NAME,
-  type GroupStep,
-} from '@/lib/engine/group-planner';
+import { buildExistingMinutesByDate } from '@/lib/engine/step-scheduler';
 
 const DRAFT_STORAGE_KEY = 'nexus_assignment_form_draft_v1';
 
@@ -70,8 +69,11 @@ interface AssignmentFormProps {
 
 export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQuestionBank }) => {
   const tr = useTranslate();
-  const { autoScheduleTask, selectedDate, classes, subjects, workmap, tasks } = useStore();
+  const lang = useLanguage(s => s.lang);
+  const { autoScheduleTask, selectedDate, classes, subjects, tasks } = useStore();
 
+  const workload = useWorkload();
+  const [pendingId, setPendingId] = useState('');
   const availableClasses = classes || [];
   const availableSubjects = subjects || [];
 
@@ -98,7 +100,8 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   const [isLoadingPkgQuestions, setIsLoadingPkgQuestions] = useState<boolean>(false);
 
   // Định mức giây/câu theo mức độ, giáo viên chỉnh được trước khi giao bài
-  const [secondsPerLevel, setSecondsPerLevel] = useState<Record<QuestionLevel, number>>(DEFAULT_SECONDS_PER_LEVEL);
+  const [rateOverrides, setRateOverrides] = useState<Record<string, Record<QuestionLevel, number>>>({});
+  const secondsPerLevel = rateOverrides[subjectId] ?? getSecondsPerLevel(subjectId);
   const [showLevelRateEditor, setShowLevelRateEditor] = useState<boolean>(false);
   // Đánh dấu khi giáo viên tự gõ số phút, để không bị ma trận độ khó ghi đè
   const [minutesManuallySet, setMinutesManuallySet] = useState<boolean>(false);
@@ -110,16 +113,14 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
 
   // Breakdown & Preview Modal State
   const [analyzing, setAnalyzing] = useState(false);
+  const analysisTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(analysisTimeout.current), []);
   const [submittedTaskTitle, setSubmittedTaskTitle] = useState<string | null>(null);
   interface BreakdownStep { name: string; lu: number; min: number; dayOffset: number; date?: string; }
   const [breakdown, setBreakdown] = useState<BreakdownStep[] | null>(null);
   const [showWorkloadPreview, setShowWorkloadPreview] = useState<boolean>(false);
   // Đánh dấu giáo viên đã tự đổi lịch của ít nhất một bước
   const [hasManualStepDates, setHasManualStepDates] = useState<boolean>(false);
-  // Bước làm bài cá nhân gốc, giữ lại để AI tính lại phương án khi giáo viên đổi ý
-  const [individualSteps, setIndividualSteps] = useState<BreakdownStep[]>([]);
-  // Danh sách nhóm khi giáo viên áp dụng phương án làm nhóm của AI
-  const [studentGroups, setStudentGroups] = useState<StudentGroupPlan | null>(null);
 
   // Essay Specific State (Outline & Process Steps)
   const [topic, setTopic] = useState<string>('');
@@ -130,6 +131,18 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   const [essaySteps, setEssaySteps] = useState<ProcessStepItem[]>([]);
   const [essayOutline, setEssayOutline] = useState<OutlineItem[]>([]);
   const [isOutlineApproved, setIsOutlineApproved] = useState<boolean>(true);
+
+  // 15-Minute Test State
+  const [test15Draft, setTest15Draft] = useState<Test15DraftValue>(INITIAL_TEST15_DRAFT);
+  const [test15Error, setTest15Error] = useState<string | null>(null);
+  const [test15PendingAttach, setTest15PendingAttach] = useState<{
+    taskId: string;
+    taskTitle: string;
+    testDate: string;
+    missingSchema: boolean;
+    error: string;
+  } | null>(null);
+  const [retryingTest15Attach, setRetryingTest15Attach] = useState<boolean>(false);
 
   // Load packages from Supabase
   useEffect(() => {
@@ -165,6 +178,11 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   // suy từ ma trận độ khó của gói câu hỏi, vì nó không còn ý nghĩa cho dạng bài này.
   useEffect(() => {
     if (type === 'quiz' || isDecomposableType(type)) return;
+    if (type === 'test15') {
+      setMinutes(TEST15_THEORY_MINUTES);
+      setIsGroup(false);
+      return;
+    }
     setMinutes(m => (m >= 15 ? m : 30));
   }, [type]);
 
@@ -223,29 +241,28 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   // Tải nền của lớp theo từng ngày, để không xếp bài mới vào ngày đã kín
   const existingMinutesByDate = useMemo(
     () => buildExistingMinutesByDate(
-      workmap || [],
+      workload.projected,
       tasks || [],
       (task) => !task || normalizeClassId(task.class_id) === normalizeClassId(classId)
     ),
-    [workmap, tasks, classId]
+    [workload, tasks, classId]
   );
 
-  const scheduleDates = useMemo(
-    () => buildDateRange(startDate, deadline),
-    [startDate, deadline]
-  );
-
-  /** Xếp lại ngày cho toàn bộ các bước theo khoảng ngày và tải hiện có */
-  const planBreakdown = (steps: BreakdownStep[], keepManualDates: boolean): BreakdownStep[] =>
-    withPlannedDates(
-      steps.map(s => ({ ...s, date: keepManualDates ? s.date : undefined })),
-      scheduleDates,
-      existingMinutesByDate
-    );
+  const isDecomposable = isDecomposableType(type);
+  const pendingTask: Task = {
+    id: pendingId, title, type, class_id: normalizeClassId(classId), subject_id: subjectId,
+    deadline, isGroup, questions: type === 'quiz' ? selectedPackageQuestions.map(q => ({ level: q.level })) : undefined,
+    ...(isDecomposable && { outline: essayOutline, essay_steps: essaySteps, is_outline_approved: isOutlineApproved }),
+  };
+  const planBreakdown = (steps: BreakdownStep[], keepManualDates: boolean): BreakdownStep[] => {
+    const plan = scheduleSteps(pendingTask, steps.map(s => ({ ...s, date: keepManualDates ? s.date : undefined })),
+      checkLateAssignment(startDate, deadline, now(), lang, type).earliestWorkDate, deadline, existingMinutesByDate, workload);
+    return steps.map((s, i) => ({ ...s, date: plan.entries[i].date }));
+  };
 
   // Đổi ngày giao / hạn nộp thì xếp lại lịch các bước cho khớp khoảng thời gian mới
   useEffect(() => {
-    if (!breakdown || breakdown.length === 0) return;
+    if (!isDecomposable || !breakdown?.length) return;
     const replanned = planBreakdown(breakdown, hasManualStepDates);
     const changed = replanned.some((s, i) => s.date !== breakdown[i].date);
     if (changed) setBreakdown(replanned);
@@ -258,15 +275,18 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
     setSubmittedTaskTitle(null);
     setHasConfirmedPrompt(false);
     setHasManualStepDates(false);
-    setIndividualSteps([]);
-    setStudentGroups(null);
+    setPendingId('');
+    setTest15Draft(INITIAL_TEST15_DRAFT);
+    setTest15Error(null);
+    setTest15PendingAttach(null);
+    setRetryingTest15Attach(false);
     try {
       sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch (e) {}
   };
 
-  const isDecomposable = isDecomposableType(type);
   const isGroupOnlyType = !!TASK_TYPE_OPTIONS.find(o => o.value === type)?.groupOnly;
+  const isIndividualOnlyType = !!TASK_TYPE_OPTIONS.find(o => o.value === type)?.individualOnly;
 
   const handleFormSubmit = () => {
     if (step < 3) {
@@ -294,9 +314,31 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
       alert(tr("Gói câu hỏi đã chọn chưa có câu hỏi nào. Vui lòng chọn gói khác!"));
       return;
     }
+
+    if (type === 'test15') {
+      setTest15Error(null);
+      if (test15Draft.sourceType === 'pdf') {
+        if (!test15Draft.sourcePdfBase64) {
+          setTest15Error(tr("Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT."));
+          return;
+        }
+      } else {
+        const trimmed = test15Draft.sourceText.trim();
+        if (!trimmed) {
+          setTest15Error(tr("Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT."));
+          return;
+        }
+        if (new TextEncoder().encode(trimmed).byteLength > TEST15_MAX_TEXT_BYTES) {
+          setTest15Error(tr("Nội dung văn bản vượt quá giới hạn 200 KB. Vui lòng rút gọn bài giảng."));
+          return;
+        }
+      }
+      setMinutes(TEST15_THEORY_MINUTES);
+    }
     
+    setPendingId(crypto.randomUUID());
     setAnalyzing(true);
-    setTimeout(() => {
+    analysisTimeout.current = setTimeout(() => {
       setAnalyzing(false);
       
       let generatedSteps: BreakdownStep[] | null = breakdown;
@@ -320,11 +362,6 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
           }));
           setMinutes(generatedSteps.reduce((acc, s) => acc + s.min, 0));
         }
-        // Phần điều phối nhóm không thuộc bài làm cá nhân, bỏ ra khi lưu bản gốc
-        setIndividualSteps(generatedSteps.filter(
-          s => s.name !== GROUP_MEETING_STEP_NAME && s.name !== GROUP_REHEARSAL_STEP_NAME
-        ));
-        setStudentGroups(null);
         // Gộp các bước liên quan vào cùng một ngày thay vì rải mỗi ngày một bước,
         // đồng thời né những ngày lớp đã kín tải.
         generatedSteps = planBreakdown(generatedSteps, hasManualStepDates);
@@ -334,92 +371,90 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
     }, 800);
   };
 
-  const handleConfirmSchedule = async (
-    overrideReason?: string,
-    overrideSeverity: 'critical' | 'soft' = 'critical',
-    overrideExcessMinutes?: number
-  ) => {
-    const normalizedClassId = normalizeClassId(classId) || DEFAULT_CLASS_ID;
-    const newTask: Task = {
-      id: crypto.randomUUID(),
-      title, 
-      type, 
-      class_id: normalizedClassId, 
-      subject_id: subjectId, 
-      deadline, 
-      isGroup,
-      student_groups: isGroup ? studentGroups : null,
-      outline: isDecomposable ? essayOutline : [],
-      essay_steps: isDecomposable ? essaySteps : [],
-      is_outline_approved: isDecomposable ? isOutlineApproved : false
-    };
-
-    if (overrideReason) {
-      const res = await saveAuditLog({
-        task_id: newTask.id,
-        task_title: title,
-        class_id: normalizedClassId,
-        subject_id: subjectId,
-        reason: overrideReason,
-        severity: overrideSeverity,
-        excess_minutes: overrideExcessMinutes,
-        deadline,
-      });
-      if (!res.success) {
-        alert(tr('Không lưu được nhật ký ghi đè: ') + (res.error?.message || tr('lỗi không xác định')));
+  const handleConfirmSchedule = async (plans: Schedule[], reason?: string) => {
+    const saved = await autoScheduleTask(plans, startDate, type === 'quiz' ? selectedPackageQuestions : [], reason);
+    if (saved) {
+      if (type === 'test15' && plans[0]?.task.id) {
+        const savedTask = plans[0].task;
+        const configRes = await saveTest15Config({
+          task_id: savedTask.id,
+          source_type: test15Draft.sourceType,
+          source_filename: test15Draft.sourceFilename,
+          source_text: test15Draft.sourceType === 'pdf' ? null : test15Draft.sourceText.trim(),
+          source_pdf_base64: test15Draft.sourceType === 'pdf' ? test15Draft.sourcePdfBase64 : null,
+          desired_format: test15Draft.desiredFormat.trim(),
+          focus_notes: test15Draft.focusNotes.trim(),
+        }, lang);
+        if (!configRes.success) {
+          setShowWorkloadPreview(false);
+          setBreakdown(null);
+          setTest15PendingAttach({
+            taskId: savedTask.id,
+            taskTitle: savedTask.title,
+            testDate: savedTask.deadline,
+            missingSchema: Boolean(configRes.missingSchema),
+            error: configRes.error || tr('Không thể lưu tài liệu bài giảng vào cơ sở dữ liệu.'),
+          });
+          return true;
+        }
       }
+      setTest15PendingAttach(null);
+      setShowWorkloadPreview(false);
+      setBreakdown(null);
+      setSubmittedTaskTitle(title);
+      try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
     }
+    return saved;
+  };
 
-    if (isDecomposable && breakdown) {
-      await autoScheduleTask(newTask, startDate, deadline, minutes, breakdown);
+  const handleRetryTest15Config = async () => {
+    if (!test15PendingAttach || retryingTest15Attach) return;
+    setTest15Error(null);
+    if (test15Draft.sourceType === 'pdf') {
+      if (!test15Draft.sourcePdfBase64) {
+        setTest15Error(tr("Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT."));
+        return;
+      }
     } else {
-      await autoScheduleTask(newTask, startDate, deadline, minutes);
-    }
-
-    if (type === 'quiz' && selectedPackageQuestions.length > 0) {
-      for (const q of selectedPackageQuestions) {
-        await saveQuestionInDb({
-          task_id: newTask.id,
-          question_text: q.question_text,
-          options: q.options,
-          correct_answer: q.correct_answer,
-          level: q.level,
-          explanation: q.explanation
-        });
+      const trimmed = test15Draft.sourceText.trim();
+      if (!trimmed) {
+        setTest15Error(tr("Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT."));
+        return;
+      }
+      if (new TextEncoder().encode(trimmed).byteLength > TEST15_MAX_TEXT_BYTES) {
+        setTest15Error(tr("Nội dung văn bản vượt quá giới hạn 200 KB. Vui lòng rút gọn bài giảng."));
+        return;
       }
     }
 
-    setSubmittedTaskTitle(title);
-    try {
-      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch (e) {}
-  };
+    setRetryingTest15Attach(true);
+    const configRes = await saveTest15Config({
+      task_id: test15PendingAttach.taskId,
+      source_type: test15Draft.sourceType,
+      source_filename: test15Draft.sourceFilename,
+      source_text: test15Draft.sourceType === 'pdf' ? null : test15Draft.sourceText.trim(),
+      source_pdf_base64: test15Draft.sourceType === 'pdf' ? test15Draft.sourcePdfBase64 : null,
+      desired_format: test15Draft.desiredFormat.trim(),
+      focus_notes: test15Draft.focusNotes.trim(),
+    }, lang);
+    setRetryingTest15Attach(false);
 
-  /** Thay toàn bộ bước bằng bộ bước của phương án AI rồi xếp lại lịch từ đầu */
-  const replaceBreakdown = (steps: { name: string; min: number; lu: number; dayOffset: number }[]) => {
-    setHasManualStepDates(false);
-    setBreakdown(planBreakdown(steps.map(s => ({ ...s, date: undefined })), false));
-    setMinutes(steps.reduce((acc, s) => acc + s.min, 0));
-  };
-
-  const handleApplyGroup = (plan: StudentGroupPlan, steps: GroupStep[], newDeadline?: string) => {
-    setIsGroup(true);
-    setStudentGroups(plan);
-    replaceBreakdown(steps);
-    if (newDeadline) setDeadline(newDeadline);
-  };
-
-  const handleRevertGroup = () => {
-    setIsGroup(false);
-    setStudentGroups(null);
-    replaceBreakdown(individualSteps);
-  };
-
-  const handleApplyScope = (steps: BreakdownStep[]) => {
-    setIsGroup(false);
-    setStudentGroups(null);
-    if (isDecomposable) replaceBreakdown(steps);
-    else setMinutes(steps.reduce((acc, s) => acc + s.min, 0));
+    if (configRes.success) {
+      const doneTitle = test15PendingAttach.taskTitle;
+      setTest15PendingAttach(null);
+      setSubmittedTaskTitle(doneTitle);
+      try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
+    } else {
+      setTest15PendingAttach(prev =>
+        prev
+          ? {
+              ...prev,
+              missingSchema: Boolean(configRes.missingSchema),
+              error: configRes.error || tr('Không thể lưu tài liệu bài giảng vào cơ sở dữ liệu.'),
+            }
+          : null
+      );
+    }
   };
 
   const selectedPkgMeta = availablePackages.find(p => p.id === selectedPackageId);
@@ -488,6 +523,63 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
               className="px-5 py-2.5 rounded-xl font-extrabold text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-2 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4" /> {tr("Tạo Bài Tập Mới")}
+            </button>
+          </div>
+        </div>
+      ) : test15PendingAttach ? (
+        <div className="bg-white rounded-3xl p-6 border-2 border-amber-300 shadow-xl space-y-5">
+          <div role="alert" className="rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-black text-amber-950">
+                {tr("Đã xếp lịch bài kiểm tra, nhưng chưa lưu được tài liệu bài giảng!")}
+              </h2>
+              <p className="text-xs font-semibold text-amber-900 leading-relaxed">
+                {tr("Bài tập")} <strong className="font-extrabold">"{test15PendingAttach.taskTitle}"</strong>{' '}
+                {tr("đã được lưu trên Workmap (0.50 LU lý thuyết). Bản nháp bài giảng của thầy/cô vẫn được giữ nguyên — hãy chỉnh sửa nếu cần rồi bấm thử lại để đính kèm vào đúng bài này mà không cộng thêm LU.")}
+              </p>
+              <p className="text-xs font-bold text-rose-700 pt-1">
+                {test15PendingAttach.missingSchema
+                  ? tr("Lưu ý: Bảng lưu tài liệu bài giảng kiểm tra 15 phút chưa có trên cơ sở dữ liệu. Vui lòng áp dụng migration 20261203100000_test15.sql rồi bấm thử lưu lại.")
+                  : test15PendingAttach.error}
+              </p>
+            </div>
+          </div>
+
+          <Test15Setup
+            subjectId={subjectId}
+            title={test15PendingAttach.taskTitle}
+            testDate={test15PendingAttach.testDate}
+            value={test15Draft}
+            onChange={next => {
+              setTest15Draft(next);
+              setTest15Error(null);
+            }}
+            load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)}
+            validationError={test15Error}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={resetForm}
+              disabled={retryingTest15Attach}
+              className="px-4 py-2.5 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer disabled:opacity-50"
+            >
+              {tr("Bỏ qua & Tạo Bài Tập Mới")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleRetryTest15Config()}
+              disabled={retryingTest15Attach}
+              className="px-5 py-2.5 rounded-xl font-extrabold text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-md flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+            >
+              {retryingTest15Attach ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+              {retryingTest15Attach
+                ? tr("Đang lưu tài liệu bài giảng...")
+                : tr("Thử lưu lại tài liệu bài giảng (không cộng thêm LU)")}
             </button>
           </div>
         </div>
@@ -592,9 +684,19 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                       value={type}
                       onChange={e => {
                         const newType = e.target.value as TaskType;
+                        if (newType === type) return;
+                        clearTimeout(analysisTimeout.current);
+                        setAnalyzing(false);
+                        setBreakdown(null);
+                        setHasManualStepDates(false);
+                        setEssaySteps([]);
+                        setEssayOutline([]);
+                        setIsOutlineApproved(true);
                         setType(newType);
-                        // Thuyết trình nhóm thì bắt buộc là bài làm nhóm
-                        if (TASK_TYPE_OPTIONS.find(o => o.value === newType)?.groupOnly) setIsGroup(true);
+                        const opt = TASK_TYPE_OPTIONS.find(o => o.value === newType);
+                        // Thuyết trình nhóm bắt buộc làm nhóm; kiểm tra 15 phút bắt buộc cá nhân
+                        if (opt?.groupOnly) setIsGroup(true);
+                        if (opt?.individualOnly) setIsGroup(false);
                       }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
                     >
@@ -609,7 +711,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                     <select
                       value={isGroup ? 'group' : 'individual'}
                       onChange={e => setIsGroup(e.target.value === 'group')}
-                      disabled={isGroupOnlyType}
+                      disabled={isGroupOnlyType || isIndividualOnlyType}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       <option value="individual">{tr("Cá nhân")}</option>
@@ -631,11 +733,21 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                     onChange={setStartDate}
                   />
                   <DatePicker
-                    label={tr("Hạn Nộp")}
+                    label={type === 'test15' ? tr("Ngày Kiểm Tra") : tr("Hạn Nộp")}
                     value={deadline}
                     onChange={setDeadline}
                   />
                 </div>
+
+                {type === 'test15' && (
+                  <div className="rounded-2xl bg-blue-50/80 border border-blue-200/80 p-3.5 text-xs font-semibold text-blue-900 space-y-1">
+                    <p>
+                      {tr("Bài kiểm tra 15 phút tính cố định 15 phút (0.50 LU lý thuyết) và tự động xếp vào ngày trước ngày kiểm tra:")}{' '}
+                      <strong className="font-black text-blue-950">{test15StudyDate(deadline)}</strong>.
+                    </p>
+                    <WorkloadFigures load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)} />
+                  </div>
+                )}
               </div>
             )}
 
@@ -664,7 +776,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
 
             {step === 3 && (
               <div className="space-y-4 animate-in fade-in">
-                {!isDecomposable && type !== 'quiz' && (
+                {!isDecomposable && type !== 'quiz' && type !== 'test15' && (
                   <div className="space-y-1.5">
                     <label className="block text-xs font-extrabold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                       <Clock className="w-4 h-4 text-blue-600" /> {tr("Số Phút Dự Kiến")}
@@ -675,6 +787,21 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                       className="w-full sm:w-48 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-black text-blue-600 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     />
                   </div>
+                )}
+
+                {type === 'test15' && (
+                  <Test15Setup
+                    subjectId={subjectId}
+                    title={title}
+                    testDate={deadline}
+                    value={test15Draft}
+                    onChange={next => {
+                      setTest15Draft(next);
+                      setTest15Error(null);
+                    }}
+                    load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)}
+                    validationError={test15Error}
+                  />
                 )}
 
                 {type === 'quiz' && (
@@ -759,7 +886,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                               <span className="font-bold text-blue-950">
                                 {tr("Tổng theo ma trận độ khó:")}{' '}
                                 <strong className="font-black">
-                                  {quizDuration.totalMinutes} {tr("phút (")}{quizDuration.totalLU} LU)
+                                  {quizDuration.totalMinutes} {tr("phút")} · <WorkloadFigures load={workload.measure(quizDuration.totalMinutes, pendingTask)} />
                                 </strong>
                               </span>
                               <button
@@ -791,7 +918,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                                           onWheel={e => e.currentTarget.blur()}
                                           onChange={e => {
                                             const val = Math.max(5, parseInt(e.target.value) || 0);
-                                            setSecondsPerLevel(prev => ({ ...prev, [level]: val }));
+                                            setRateOverrides(prev => ({ ...prev, [subjectId]: { ...secondsPerLevel, [level]: val } }));
                                             setMinutesManuallySet(false);
                                           }}
                                           className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-black text-blue-600 text-center focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -804,7 +931,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setSecondsPerLevel(DEFAULT_SECONDS_PER_LEVEL);
+                                    setRateOverrides(prev => ({ ...prev, [subjectId]: getSecondsPerLevel(subjectId) }));
                                     setMinutesManuallySet(false);
                                   }}
                                   className="text-[11px] font-extrabold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
@@ -907,7 +1034,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
       )}
 
       {/* Breakdown AI Section */}
-      {breakdown && (
+      {isDecomposable && breakdown && (
         <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xl space-y-4 animate-in slide-in-from-bottom-4 duration-500">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -950,7 +1077,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                     <div className="min-w-0">
                       <div className="font-extrabold text-slate-900 text-xs">{stepItem.name}</div>
                       <div className="text-[11px] font-semibold text-slate-500">
-                        {stepItem.min} {tr("phút •")} {(stepItem.lu).toFixed(1)} LU
+                        {stepItem.min} {tr("phút •")} <WorkloadFigures load={workload.measure(stepItem.min, pendingTask)} />
                         {isSameDayAsPrev && (
                           <span className="ml-1.5 text-indigo-600 font-extrabold">{tr("• Làm chung ngày với bước")} {idx}</span>
                         )}
@@ -990,31 +1117,22 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
       )}
 
       {/* 3. Workload Workmap Distribution Preview Modal */}
-      <WorkloadPreviewModal
-        isOpen={showWorkloadPreview}
+      {showWorkloadPreview && <WorkloadPreviewModal
+        task={pendingTask}
+        steps={
+          isDecomposable && breakdown?.length
+            ? breakdown
+            : [{
+                name: title,
+                min: type === 'test15' ? TEST15_THEORY_MINUTES : minutes,
+                lu: (type === 'test15' ? TEST15_THEORY_MINUTES : minutes) / 30,
+                dayOffset: 0,
+              }]
+        }
+        startDate={startDate}
         onClose={() => setShowWorkloadPreview(false)}
-        onConfirm={async (overrideReason, severity, excessMinutes) => {
-          setShowWorkloadPreview(false);
-          await handleConfirmSchedule(overrideReason, severity, excessMinutes);
-        }}
-        taskData={{
-          title,
-          type,
-          classId,
-          subjectId,
-          startDate,
-          deadline,
-          minutes,
-          isGroup
-        }}
-        breakdownSteps={breakdown}
-        individualSteps={isDecomposable ? individualSteps : undefined}
-        studentGroups={studentGroups}
-        onUpdateDeadline={(newDeadline) => setDeadline(newDeadline)}
-        onApplyGroup={handleApplyGroup}
-        onRevertGroup={handleRevertGroup}
-        onApplyScope={handleApplyScope}
-      />
+        onConfirm={handleConfirmSchedule}
+      />}
 
       {/* 4. Prompt Confirmation Modal before AI analysis */}
       <AnimatePresence>

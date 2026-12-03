@@ -1,4 +1,4 @@
-export type TaskType = 'quiz' | 'chart' | 'mindmap_short' | 'short_exercise' | 'essay' | 'mindmap_long' | 'presentation_individual' | 'presentation_group' | 'project';
+export type TaskType = 'quiz' | 'test15' | 'chart' | 'mindmap_short' | 'short_exercise' | 'essay' | 'mindmap_long' | 'presentation_individual' | 'presentation_group' | 'project';
 
 export interface Task {
   id: string;
@@ -8,6 +8,8 @@ export interface Task {
   subject_id: string;
   deadline: string; // ISO Date
   isGroup: boolean;
+  is_optional?: boolean;
+  questions?: { level: string }[];
   topic?: string;
   learning_objectives?: string;
   outline?: { id: string; text: string }[];
@@ -56,10 +58,17 @@ export interface TaskAnalysis {
 }
 
 export type SubjectGroup = 'natural' | 'social';
+export type ClassTrack = 'toan-ly-anh' | 'toan-ly-hoa' | 'unweighted';
+
+export interface KFactors {
+  kTrack?: number;
+  kClass?: number;
+}
 
 export interface WorkmapEntry {
   date: string; // ISO Date
   subject_group: SubjectGroup;
+  /** Unadjusted theoretical minutes. Evaluate effective load separately. */
   minutes: number;
   lu: number;
   task_id: string;

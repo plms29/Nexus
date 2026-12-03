@@ -1,6 +1,8 @@
 'use client';
 import { useTranslate } from '@/lib/i18n';
 import React, { useState } from 'react';
+import { useWorkload } from '@/store/useWorkload';
+import { WorkloadFigures, OptionalBadge, WeeklyLoad } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { format, addDays } from 'date-fns';
 import { now, isDemoToday } from '@/lib/demo-clock';
@@ -17,6 +19,7 @@ import {
   Filter,
   Layers
 } from 'lucide-react';
+import { exceedsLoadCap } from '@/lib/engine/detector';
 import { MAX_LU_PER_DAY } from '@/lib/engine/calculator';
 import { WorkmapEntry } from '@/lib/engine/types';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -61,7 +64,9 @@ interface WorkmapCalendarProps {
 
 export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => {
   const tr = useTranslate();
-  const { workmap, tasks, selectedDate, setSelectedDate, classes } = useStore();
+  const workload = useWorkload();
+  const workmap = workload.projected;
+  const { tasks, selectedDate, setSelectedDate, classes } = useStore();
 
   // State for view mode: 3, 4, or 7 days (default 4 days for clean readable text)
   const [visibleDaysCount, setVisibleDaysCount] = useState<number>(4);
@@ -199,7 +204,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
             {daysArray.map(({ dateObj, dateStr }) => {
               const entries = getEntriesForDate(dateStr, classId);
               const totalLU = entries.reduce((sum, e) => sum + e.lu, 0);
-              const isOverloaded = totalLU > MAX_LU_PER_DAY;
+              const isOverloaded = exceedsLoadCap(totalLU, MAX_LU_PER_DAY);
               const isSelected = selectedDate === dateStr;
               const dayNameVN = tr(getVietnameseDayName(dateObj, isSevenDays));
               const isCurrentToday = isDemoToday(dateObj);
@@ -265,9 +270,10 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                           isSevenDays ? "text-sm" : "text-xl",
                           isOverloaded ? "text-rose-600" : "text-blue-600"
                         )}>
-                          {totalLU.toFixed(1)} <span className="text-[9px] font-bold text-slate-400 uppercase">LU</span>
+                          {totalLU.toFixed(2)} <span className="text-[9px] font-bold text-slate-400 uppercase">LU</span>
                         </span>
                       </div>
+                      {classId && <WeeklyLoad lu={workload.weekLU(classId, dateStr)} />}
                       {/* Visual LU Progress Bar */}
                       <div className="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
                         <div 
@@ -292,7 +298,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                         </div>
                       ) : (
                         entries.map((entry, idx) => {
-                          const { subjectName, taskTitle, stepName } = getTaskInfo(entry);
+                          const { subjectName, taskTitle, stepName, task } = getTaskInfo(entry);
                           const badgeStyle = getSubjectBadgeStyle(subjectName);
 
                           return (
@@ -306,10 +312,11 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                                   {subjectName}
                                 </span>
                                 <span className="text-[10px] font-extrabold text-slate-500 shrink-0">
-                                  {entry.lu.toFixed(1)} LU
+                                  {task?.is_optional && <OptionalBadge />}
                                 </span>
                               </div>
                               
+                              <WorkloadFigures load={entry} />
                               {/* Row 2: Task Title (Truncated) */}
                               <div 
                                 className="text-[11px] font-extrabold text-slate-900 leading-tight truncate w-full"
@@ -446,16 +453,17 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
 
               {/* Modal Body Scroll Area */}
               <div className="p-6 overflow-y-auto space-y-6 max-h-[calc(90vh-160px)] custom-scrollbar">
-                {Array.from({ length: modalRangeDays }).map((_, idx) => {
+                {Array.from({ length: modalRangeDays }).flatMap((_, idx) =>
+                  (modalFilterClass === 'all' ? [...new Set([...classes, ...tasks.map(t => t.class_id)])] : [modalFilterClass]).map(displayClass => {
                   const dObj = addDays(today, idx);
                   const dStr = format(dObj, 'yyyy-MM-dd');
-                  const entries = getEntriesForDate(dStr, modalFilterClass);
+                  const entries = getEntriesForDate(dStr, displayClass);
                   const totalLU = entries.reduce((sum, e) => sum + e.lu, 0);
-                  const isOverloaded = totalLU > MAX_LU_PER_DAY;
+                  const isOverloaded = exceedsLoadCap(totalLU, MAX_LU_PER_DAY);
 
                   return (
                     <div
-                      key={dStr}
+                      key={dStr + displayClass}
                       className={clsx(
                         "rounded-2xl p-5 border transition-all shadow-sm",
                         isOverloaded
@@ -473,7 +481,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                           <div>
                             <div className="flex items-center gap-2">
                               <h4 className="text-base font-extrabold text-slate-900">
-                                {tr(getVietnameseDayName(dObj, false))}, {format(dObj, 'dd/MM/yyyy')}
+                                {tr(getVietnameseDayName(dObj, false))}, {format(dObj, 'dd/MM/yyyy')} · {displayClass}
                               </h4>
                               {isDemoToday(dObj) && (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white">
@@ -481,8 +489,9 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                                 </span>
                               )}
                             </div>
+                            <WeeklyLoad lu={workload.weekLU(displayClass, dStr)} />
                             <p className="text-xs text-slate-500 font-medium">
-                              {tr("Số môn giao:")} {entries.length} {tr("bài tập • Tổng thời gian:")} {entries.reduce((sum, e) => sum + e.minutes, 0)} {tr("phút")}
+                              {tr("Số môn giao:")} {entries.length} {tr("bài tập • Tổng thời gian:")} {Math.round(entries.reduce((sum, e) => sum + e.minutes, 0))} {tr("phút")}
                             </p>
                           </div>
                         </div>
@@ -495,7 +504,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                               "text-xl font-black font-sans",
                               isOverloaded ? "text-rose-600" : "text-blue-600"
                             )}>
-                              {totalLU.toFixed(1)} <span className="text-xs text-slate-500 font-bold">/ 5.0 LU</span>
+                              {totalLU.toFixed(2)} <span className="text-xs text-slate-500 font-bold">/ 5.0 LU</span>
                             </div>
                           </div>
 
@@ -542,7 +551,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                                       {subjectName}
                                     </span>
                                     <span className="text-xs font-extrabold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100">
-                                      {entry.lu.toFixed(1)} LU ({entry.minutes} {tr("phút)")}
+                                      <WorkloadFigures load={entry} /> {task?.is_optional && <OptionalBadge />}
                                     </span>
                                   </div>
 
@@ -574,7 +583,7 @@ export const WorkmapCalendar: React.FC<WorkmapCalendarProps> = ({ classId }) => 
                       )}
                     </div>
                   );
-                })}
+                }))}
               </div>
 
               {/* Modal Footer */}

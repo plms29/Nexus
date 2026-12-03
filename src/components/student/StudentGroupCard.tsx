@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { Users, ChevronDown, ChevronUp } from 'lucide-react';
 import type { StudentGroupPlan } from '@/lib/engine/types';
-import { calculateLU } from '@/lib/engine/calculator';
+import { MINUTES_PER_LU } from '@/lib/engine/calculator';
 
 /** So khớp tên không phân biệt hoa thường, khoảng trắng và dạng dấu (Thuỷ / Thủy) */
 const normalizeName = (name: string) =>
@@ -35,7 +35,7 @@ export const StudentGroupCard: React.FC<StudentGroupCardProps> = ({ plan, studen
         </span>
         {memberMinutes > 0 && (
           <span className="font-extrabold text-indigo-700 bg-white border border-indigo-200 px-2 py-0.5 rounded-lg">
-            {calculateLU(memberMinutes)} {tr('LU/thành viên')}
+            {(memberMinutes / MINUTES_PER_LU).toFixed(2)} {tr('LU/thành viên')}
           </span>
         )}
       </div>
