@@ -14,8 +14,10 @@ export function TimeReportForm({ task, elapsed }: { task: Task; elapsed?: number
   const name = studentProfile.name.trim();
   const classId = normalizeClassId(task.class_id);
   const taskReports = reports.filter(r => normalizeClassId(r.class_id) === classId && r.task_key === task.id);
-  const previous = taskReports.find(r => r.student_name === name);
-  const theory = taskReports[0]?.theory_minutes ?? taskTheoryMinutes(task, workmap);
+  const imported = task.demo?.reportKey && reports.find(r =>
+    normalizeClassId(r.class_id) === classId && r.task_key === task.demo?.reportKey && r.student_name === name);
+  const previous = taskReports.find(r => r.student_name === name) || imported || undefined;
+  const theory = previous?.theory_minutes ?? taskReports[0]?.theory_minutes ?? taskTheoryMinutes(task, workmap);
   const [edited, setEdited] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const suggested = state === 'saved' ? previous?.actual_minutes ?? elapsed : elapsed ?? previous?.actual_minutes;

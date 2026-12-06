@@ -5,6 +5,7 @@ import { useStore } from '@/store/useStore';
 import { TaskType, Task } from '@/lib/engine/types';
 import { useWorkload } from '@/store/useWorkload';
 import { checkLateAssignment } from '@/lib/engine/late-assignment';
+import { isClassSubject } from '@/lib/november-demo';
 import { scheduleSteps, test15StudyDate, type Schedule } from '@/lib/engine/workload';
 import { WorkloadFigures } from '@/components/WorkloadFigures';
 import { WorkmapCalendar } from './WorkmapCalendar';
@@ -84,7 +85,9 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   const [classId, setClassId] = useState(availableClasses[0] || DEFAULT_CLASS_ID);
   // Giáo viên đã tự chọn lớp (hoặc khôi phục từ bản nháp) thì không tự đổi sang lớp đầu danh sách nữa
   const hasChosenClass = useRef(false);
-  const [subjectId, setSubjectId] = useState(availableSubjects.includes('Ngữ văn') ? 'Ngữ văn' : availableSubjects[0] || 'Ngữ văn');
+  const [selectedSubject, setSubjectId] = useState(availableSubjects.includes('Ngữ văn') ? 'Ngữ văn' : availableSubjects[0] || 'Ngữ văn');
+  const classSubjects = availableSubjects.filter(subject => isClassSubject(classId, subject));
+  const subjectId = classSubjects.includes(selectedSubject) ? selectedSubject : classSubjects[0] ?? '';
   const [isGroup, setIsGroup] = useState(false);
   const [startDate, setStartDate] = useState(format(now(), 'yyyy-MM-dd'));
   const [deadline, setDeadline] = useState(selectedDate || format(addDays(now(), 2), 'yyyy-MM-dd'));
@@ -235,7 +238,6 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
     if (availableClasses.length > 0 && (!hasChosenClass.current || !classes?.includes(classId))) {
       setClassId(normalizeClassId(availableClasses[0]) || DEFAULT_CLASS_ID);
     }
-    if (availableSubjects.length > 0 && !subjects?.includes(subjectId)) setSubjectId(availableSubjects[0]);
   }, [classes, subjects]);
 
   // Tải nền của lớp theo từng ngày, để không xếp bài mới vào ngày đã kín
@@ -243,7 +245,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
     () => buildExistingMinutesByDate(
       workload.projected,
       tasks || [],
-      (task) => !task || normalizeClassId(task.class_id) === normalizeClassId(classId)
+      (task) => !task || (normalizeClassId(task.class_id) === normalizeClassId(classId))
     ),
     [workload, tasks, classId]
   );
@@ -289,6 +291,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   const isIndividualOnlyType = !!TASK_TYPE_OPTIONS.find(o => o.value === type)?.individualOnly;
 
   const handleFormSubmit = () => {
+    if (!subjectId) return;
     if (step < 3) {
       if (step === 1 && !title) {
         alert(tr("Vui lòng nhập tên bài tập!"));
@@ -656,7 +659,8 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                       onChange={e => setSubjectId(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer"
                     >
-                      {availableSubjects.map(s => <option key={s} value={s}>{tr("Môn")} {tr(s)}</option>)}
+                      {!classSubjects.length && <option value="">{tr('Chưa có môn phù hợp cho lớp này')}</option>}
+                      {classSubjects.map(s => <option key={s} value={s}>{tr("Môn")} {tr(s)}</option>)}
                     </select>
                   </div>
                 </div>
@@ -1000,6 +1004,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
             {step < 3 ? (
               <button
                 type="button"
+                disabled={!subjectId}
                 onClick={() => {
                   if (step === 1 && !title) {
                     alert(tr("Vui lòng nhập tên bài tập!"));
@@ -1019,7 +1024,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
               <button
                 type="button"
                 onClick={handleFormSubmit}
-                disabled={analyzing}
+                disabled={analyzing || !subjectId}
                 className="px-6 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md shadow-blue-500/25 flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 {analyzing ? (

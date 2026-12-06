@@ -1,6 +1,8 @@
 import { addDays, format, parseISO } from 'date-fns';
 import type { Task } from './types';
 import { scheduleSteps, type Schedule, type Workload } from './workload';
+import { exceedsLoadCap, weekOf } from './detector';
+import { MAX_LU_PER_DAY, MAX_LU_PER_WEEK, MINUTES_PER_LU } from './calculator';
 import {
   GROUP_SIZE_OPTIONS,
   smallestGroupSize,
@@ -11,6 +13,53 @@ import {
 
 /** Dời hạn nộp xa nhất bao nhiêu ngày khi tìm hạn mới */
 const MAX_DEADLINE_EXTENSION_DAYS = 10;
+
+/** Evaluate an existing assignment against the same class load shown in Workmap. */
+export function previewExistingInterventions(current: Schedule, workload: Workload,
+  baseline: { minutesByDate: Record<string, number>; minutesByWeek: Record<string, number> },
+  canBeOptional: boolean, revisionMinutes?: number) {
+  const { task, entries } = current;
+  if (!entries.length || task.is_optional) return [];
+  const before = new Map<string, number>();
+  for (const entry of entries) {
+    before.set(entry.date, (before.get(entry.date) ?? 0) + workload.measure(entry.minutes, task).minutes);
+  }
+  function evaluate(after: Map<string, number>, action: 'optional' | 'move' | 'scope') {
+    const dates = [...new Set([...before.keys(), ...after.keys()])].sort();
+    const weeks = new Map<string, number>();
+    const days = dates.map(date => {
+      const delta = (after.get(date) ?? 0) - (before.get(date) ?? 0);
+      const week = weekOf(date);
+      weeks.set(week, (weeks.get(week) ?? baseline.minutesByWeek[week] ?? 0) + delta);
+      const original = baseline.minutesByDate[date] ?? 0;
+      return { date, before: original / MINUTES_PER_LU, after: Math.max(0, original + delta) / MINUTES_PER_LU };
+    });
+    const resolves = days.every(day => !exceedsLoadCap(day.after, MAX_LU_PER_DAY))
+      && [...weeks.values()].every(minutes => !exceedsLoadCap(minutes / MINUTES_PER_LU, MAX_LU_PER_WEEK));
+    return { action, days, resolves };
+  }
+
+  const options = canBeOptional ? [evaluate(new Map(), 'optional')] : [];
+  if (revisionMinutes !== undefined && entries.length === 1 && entries[0].minutes > revisionMinutes) {
+    const minutes = workload.measure(revisionMinutes, task).minutes;
+    options.push(evaluate(new Map([[entries[0].date, minutes]]), 'scope'));
+  }
+  const firstDate = [...before.keys()].sort()[0];
+  const start = task.demo?.assignedOn ?? firstDate;
+  const latest = task.type === 'test15'
+    ? format(addDays(parseISO(task.deadline), -1), 'yyyy-MM-dd')
+    : task.deadline;
+  for (let days = 1; days <= 7; days++) {
+    for (const offset of [-days, days]) {
+      const moved = new Map([...before].map(([date, minutes]) =>
+        [format(addDays(parseISO(date), offset), 'yyyy-MM-dd'), minutes]));
+      if ([...moved.keys()].some(date => date < start || date > latest)) continue;
+      const alternative = evaluate(moved, 'move');
+      if (alternative.resolves) return [...options, alternative];
+    }
+  }
+  return options;
+}
 
 export interface PlanContext {
   startDate: string;

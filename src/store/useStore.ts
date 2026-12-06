@@ -11,6 +11,7 @@ import { format } from 'date-fns';
 import { now } from '../lib/demo-clock';
 import { fetchTasks, fetchWorkmap, fetchCalibration, persistSchedules, persistTaskReschedule, updateTaskInDb, deleteTaskFromDb } from '../lib/api';
 import { DEFAULT_CLASS_ID, normalizeClassId, normalizeClassList, resolveStudentClassId } from '../lib/class-utils';
+import { isClassSubject } from '../lib/november-demo';
 import { checkLateAssignment } from '../lib/engine/late-assignment';
 
 let loadVersion = 0;
@@ -190,7 +191,11 @@ export const useStore = create<AppState>((set, get) => ({
     set({ classes: loadedClasses, subjects: loadedSubjects });
 
     const [tasks, workmap] = await Promise.all([fetchTasks(classId), fetchWorkmap(classId), get().refreshCalibration(classId)]);
-    if (version === loadVersion) set({ tasks, workmap });
+    if (version === loadVersion) {
+      const visibleTasks = tasks.filter(task => isClassSubject(task.class_id, task.subject_id));
+      const visibleIds = new Set(visibleTasks.map(task => task.id));
+      set({ tasks: visibleTasks, workmap: workmap.filter(entry => visibleIds.has(entry.task_id)) });
+    }
   },
 
   loadStudentData: async () => {
@@ -242,7 +247,11 @@ export const useStore = create<AppState>((set, get) => ({
     }
 
     const [tasks, workmap] = await Promise.all([fetchTasks(targetClass), fetchWorkmap(targetClass), get().refreshCalibration(targetClass)]);
-    if (version === loadVersion) set({ tasks, workmap });
+    if (version === loadVersion) {
+      const visibleTasks = tasks.filter(task => isClassSubject(task.class_id, task.subject_id));
+      const visibleIds = new Set(visibleTasks.map(task => task.id));
+      set({ tasks: visibleTasks, workmap: workmap.filter(entry => visibleIds.has(entry.task_id)) });
+    }
   },
 
   autoScheduleTask: async (plans, startDate, questions, reason) => {

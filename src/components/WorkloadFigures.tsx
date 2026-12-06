@@ -11,7 +11,7 @@ export function WorkloadFigures({ load }: { load: ReturnType<Workload['measure']
   return <span className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
     <strong>{load.lu.toFixed(2)} {tr('LU thực tế')}</strong>
     <span>{load.theoryLU.toFixed(2)} {tr('LU lý thuyết')}</span>
-    <span>K-track {load.kTrack.toFixed(2)} · K-class {load.kClass.toFixed(2)}</span>
+    <span>K-class {load.kClass.toFixed(3)}</span>
   </span>;
 }
 

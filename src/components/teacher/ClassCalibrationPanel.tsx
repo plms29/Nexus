@@ -11,6 +11,8 @@ import type { ClassTrack } from '@/lib/engine/types';
 import { saveClassTrack } from '@/lib/api';
 import { useLanguage, useTranslate } from '@/lib/i18n';
 import { fill } from '@/lib/i18n/translate';
+import { NovemberCalibration } from './NovemberCalibration';
+import { isClassSubject, NOVEMBER_DEMO_CLASS } from '@/lib/november-demo';
 
 const tracks: Record<ClassTrack, string> = {
   'toan-ly-anh': 'Toán – Lý – Anh', 'toan-ly-hoa': 'Toán – Lý – Hóa', unweighted: 'Không phân ban',
@@ -19,19 +21,20 @@ const tracks: Record<ClassTrack, string> = {
 export function ClassCalibrationPanel() {
   const tr = useTranslate();
   const lang = useLanguage(s => s.lang);
-  const { tasks, classes, subjects, settings, reports, refreshCalibration, schemaWarning } = useStore();
+  const { tasks, workmap, classes, subjects, settings, reports, refreshCalibration, schemaWarning } = useStore();
   const workload = useWorkload();
   const options = normalizeClassList([...classes, ...Object.keys(settings), ...tasks.map(t => t.class_id), ...reports.map(r => r.class_id)]);
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const classId = options.includes(selected) ? selected : options[0];
+  const classId = options.includes(selected) ? selected :
+    tasks.some(task => task.class_id === NOVEMBER_DEMO_CLASS && task.demo) ? NOVEMBER_DEMO_CLASS : options[0];
   if (!classId) return null;
   const stats = workload.statistics(classId);
   const homeroomTeacher = getClassRoster(classId)?.homeroomTeacher;
   const subjectNames = new Map<string, string>();
   for (const subject of [...subjects, ...stats.tasks.map(r => r.task.subject)]) {
-    subjectNames.set(getSubjectKey(subject), subject);
+    if (isClassSubject(classId, subject)) subjectNames.set(getSubjectKey(subject), subject);
   }
   return <section className="mb-5 space-y-3 rounded-2xl border bg-white p-4 text-sm shadow-sm">
     <h2 className="text-lg font-bold">{tr('Hiệu chỉnh tải học tập của lớp')}</h2>
@@ -52,9 +55,10 @@ export function ClassCalibrationPanel() {
       </select></label>
     </div>
     {homeroomTeacher && <p>{tr('Giáo viên chủ nhiệm')} · {homeroomTeacher}</p>}
+    {classId === NOVEMBER_DEMO_CLASS && <NovemberCalibration tasks={tasks} workmap={workmap} workload={workload} />}
     {failed && <p role="alert" className="font-semibold text-rose-700">{tr('Không thể lưu thay đổi. Vui lòng thử lại.')}</p>}
     <div aria-live="polite">
-      {stats.tasks.filter(r => r.shouldAlert).map(r => <p key={r.task.key} className="my-1 rounded-lg bg-amber-50 p-2 text-amber-950">
+      {stats.tasks.filter(r => r.shouldAlert && isClassSubject(classId, r.task.subject)).map(r => <p key={r.task.key} className="my-1 rounded-lg bg-amber-50 p-2 text-amber-950">
         {fill('{title} · Độ lệch {percent}%. K-class mới của môn {subject} là {factor}.', {
           title: tr(r.task.title), percent: (r.deviation! * 100).toFixed(1), subject: tr(r.task.subject),
           factor: stats.kClassFor(r.task.subject).toFixed(2),

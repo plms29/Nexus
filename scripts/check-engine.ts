@@ -85,6 +85,7 @@ assert.equal(getKTrack('11/13', 'Toán', { '11/13': 'unweighted' }), 1);
 const math = { kTrack: getKTrack(classId, 'Math'), kClass: kClassFor('Math') };
 const english = { kTrack: getKTrack(classId, 'English'), kClass: kClassFor('English') };
 near(effectiveMinutes(40, english), 25.2);
+near(effectiveMinutes(40, math), 40 * math.kClass);
 assert.equal(effectiveMinutes(40), 40);
 assert.equal(effectiveMinutes(40, { kClass: 0 }), 0);
 
@@ -116,7 +117,7 @@ const ranked = rankInterventions([
   { id: 'hard-quiz', type: 'quiz', questions: levels.slice(2), ...english },
 ]);
 assert.deepEqual(ranked.map(({ task, actions }) => [task.id, actions]), [
-  ['english-quiz', ['optional']],
+  ['english-quiz', ['optional', 'deadline']],
   ['hard-quiz', ['deadline']],
   ['chart', ['group', 'deadline', 'scope']],
   ['math-essay', ['group', 'deadline']],
@@ -130,16 +131,16 @@ assert.deepEqual(rankInterventions([
 const entry = (date: string, minutes: number): WorkmapEntry => ({
   date, minutes, lu: minutes / 30, task_id: 'math-essay', subject_group: 'natural',
 });
-const week = [7, 8, 9, 10, 11, 13, 14].map(day => entry(`2026-12-${String(day).padStart(2, '0')}`, 110));
+const week = [7, 8, 9, 10, 11, 14].map(day => entry(`2026-12-${String(day).padStart(2, '0')}`, 132));
 const adjusted = makeOverload(week, e => effectiveMinutes(e.minutes, math));
 assert.deepEqual(makeOverload(week).overloadedDates, []);
 assert.equal(makeOverload(week).requiresOverride, false);
 assert.deepEqual(adjusted.overloadedDates, week.map(e => e.date));
 assert.deepEqual(adjusted.overloadedWeeks, ['2026-12-07']);
 assert.equal(adjusted.requiresOverride, true);
-near(adjusted.minutesByWeek['2026-12-14'], effectiveMinutes(110, math));
-assert.equal(week[0].minutes, 110);
-const cap = week.slice(0, 5).map(e => ({ ...e, minutes: 125 }));
+near(adjusted.minutesByWeek['2026-12-14'], effectiveMinutes(132, math));
+assert.equal(week[0].minutes, 132);
+const cap = week.slice(0, 5).map(e => ({ ...e, minutes: 150 }));
 const atCap = makeOverload(cap, e => effectiveMinutes(e.minutes, { kTrack: 1.2 }));
 assert.deepEqual(atCap.overloadedDates, []);
 assert.deepEqual(atCap.overloadedWeeks, []);
@@ -149,11 +150,11 @@ assert.deepEqual(aboveCap.overloadedWeeks, ['2026-12-07']);
 const [sameDay] = week;
 const mixedDay = makeOverload([sameDay, { ...entry(sameDay.date, 10), task_id: 'english-quiz', subject_group: 'social' }],
   e => effectiveMinutes(e.minutes, e.task_id === 'english-quiz' ? english : math));
-near(mixedDay.minutesByDate[sameDay.date], effectiveMinutes(110, math) + effectiveMinutes(10, english));
+near(mixedDay.minutesByDate[sameDay.date], effectiveMinutes(132, math) + effectiveMinutes(10, english));
 assert.deepEqual(mixedDay.overloadedDates, [sameDay.date]);
 assert.deepEqual(mixedDay.overloadedWeeks, []);
 assert.equal(mixedDay.requiresOverride, false);
-const fullWeek = makeOverload([...cap.map(e => ({ ...e, minutes: 150 })), week[5]]);
+const fullWeek = makeOverload([...cap, entry('2026-12-12', 100)]);
 assert.deepEqual(fullWeek.overloadedDates, []);
 assert.deepEqual(fullWeek.overloadedWeeks, [sameDay.date]);
 assert.equal(fullWeek.requiresOverride, true);
@@ -174,11 +175,11 @@ const reports: TimeReport[] = assignments.flatMap((a, i) => a.reports.map((r, j)
 })));
 const elsewhere = { ...essay, id: 'other-class', class_id: '11/13' };
 const date = '2026-12-07';
-const baseline = [{ ...entry(date, 100), task_id: essay.id }, { ...entry(date, 600), task_id: elsewhere.id }];
+const baseline = [{ ...entry(date, 110), task_id: essay.id }, { ...entry(date, 600), task_id: elsewhere.id }];
 const tasksInStore = [essay, elsewhere];
 const workload = buildWorkload([...reports, { ...reports[0], class_id: elsewhere.class_id, actual_minutes: 600 }], {}, tasksInStore, baseline);
 near(workload.factors(essay).kClass, math.kClass);
-near(workload.weekLU(classId, date), effectiveMinutes(100, math) / 30);
+near(workload.weekLU(classId, date), effectiveMinutes(110, math) / 30);
 const step = { name: 'Quiz', min: 40, lu: 40 / 30, dayOffset: 0 };
 const pending = scheduleSteps(quiz, [step], date, date, {}, workload);
 const daily = reviewSchedules(tasksInStore, baseline, workload, [pending]);
@@ -207,6 +208,11 @@ assert.equal(changedQuiz.entries[0].minutes, 40);
 
 // The pending plan spans two weeks. Only its second week exceeds the weekly cap.
 const unweighted = buildWorkload([], { [classId]: 'unweighted' }, [], []);
+const movedQuiz = { ...pending, entries: pending.entries.map(e => ({ ...e, date: '2026-12-14' })) };
+const remainingConflict = reviewSchedules([essay], [{ ...entry(date, 160), task_id: essay.id }],
+  unweighted, [movedQuiz], [date]);
+assert.deepEqual(remainingConflict.overloadedDates, [date]);
+
 // A cheaper Wednesday task cannot relieve Monday. The first cut helps, but Monday still exceeds 150 minutes.
 const chart = { ...makeTask('chart-on-monday', 'chart', 'English'), deadline: date };
 const wedQuiz = { ...quiz, id: 'quiz-on-wednesday' };

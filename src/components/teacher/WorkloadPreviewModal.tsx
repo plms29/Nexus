@@ -14,6 +14,7 @@ import type { PlanContext } from '@/lib/engine/overload-solutions';
 import type { Task } from '@/lib/engine/types';
 import { CalibrationWarning, OptionalBadge, WorkloadFigures } from '../WorkloadFigures';
 import { OverloadSolutions } from './OverloadSolutions';
+import { CDCDetails } from './CDCDetails';
 
 interface Props {
   task: Task;
@@ -36,14 +37,19 @@ export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', 
   const [failure, setFailure] = useState<string | null>(null);
   const saveError = 'Không thể lưu thay đổi. Vui lòng thử lại.';
   const dialog = useRef<HTMLDialogElement>(null);
+  const solutionPicker = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
+  useEffect(() => {
+    if (selectedId) solutionPicker.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedId]);
 
   const existing = useMemo(() => {
-    const ids = new Set(tasks.filter(t => t.id !== task.id && normalizeClassId(t.class_id) === normalizeClassId(task.class_id)).map(t => t.id));
+    const ids = new Set(tasks.filter(t => t.id !== task.id
+      && normalizeClassId(t.class_id) === normalizeClassId(task.class_id)).map(t => t.id));
     return makeOverload(workload.projected.filter(e => ids.has(e.task_id))).minutesByDate;
   }, [workload, tasks, task.id, task.class_id]);
   const late = checkLateAssignment(startDate, changes[task.id]?.task.deadline ?? task.deadline, now(), lang, task.type);
@@ -83,7 +89,7 @@ export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', 
         const trial = plans.filter(p => p.task.id !== candidate.task.id);
         if (candidate.task.id === task.id) trial.unshift(candidate);
         else trial.push(candidate);
-        return reviewSchedules(tasks, workmap, workload, trial);
+        return reviewSchedules(tasks, workmap, workload, trial, [...review.overloadedDates, ...review.overloadedWeeks]);
       },
     };
   }
@@ -137,22 +143,32 @@ export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', 
           </p>)}
       </section>
       {review.requiresOverride && <section className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-        <h3 className="font-bold">{tr('Quá tải · Ưu tiên bài có CDC thực tế thấp nhất')}</h3>
+        <h3 className="font-bold">{tr('Can thiệp quá tải')}</h3>
+        <p className="text-sm">{tr('Quá tải · Ưu tiên bài có CDC thực tế thấp nhất')}</p>
         {!missingLevels && review.rankingsByWeek.map(group => <div key={group.week}>
           <h4 className="text-sm font-semibold">{tr('Tuần bắt đầu')} {group.week}</h4>
-          <ol className="list-decimal space-y-1 pl-6">{group.tasks.map(({ task: t, effectiveCDC, theoreticalCDC }) =>
-            <li key={t.id}>{tr(t.title)} · {tr(t.subject_id)} · {tr('CDC thực tế')} {effectiveCDC.toFixed(2)} ({tr('lý thuyết')} {theoreticalCDC.toFixed(1)})</li>)}</ol>
+          <ol className="list-decimal space-y-2 pl-6">{group.tasks.map(({ task: t, effectiveCDC, theoreticalCDC }) =>
+            <li key={t.id}>
+              <button type="button" aria-pressed={target?.id === t.id} disabled={!editable.some(item => item.task.id === t.id)}
+                onClick={() => setSelectedId(t.id)} className="min-h-11 text-left font-bold text-blue-800 underline disabled:text-slate-600">
+                {tr(t.title)} · {tr(t.subject_id)}
+              </button>
+              <CDCDetails task={t} theory={theoreticalCDC} effective={effectiveCDC}
+                load={workload.measure(review.entries.filter(e => e.task_id === t.id).reduce((sum, e) => sum + e.minutes, 0), t)} />
+            </li>)}</ol>
         </div>)}
         {missingLevels && <p role="status">{tr('Chưa tải được mức độ câu hỏi để xếp hạng CDC.')}</p>}
         {target && <fieldset disabled={saving} className="space-y-3">
           <label className="block font-semibold">{tr('Chọn bài để điều chỉnh')}
-            <select value={target.id} onChange={e => setSelectedId(e.target.value)} className="ml-2 max-w-full rounded border bg-white p-1">
+            <select ref={solutionPicker} value={target.id} onChange={e => setSelectedId(e.target.value)} className="ml-2 max-w-full rounded border bg-white p-1">
               {editable.map(({ task: t }) => <option key={t.id} value={t.id}>{tr(t.title)} · {tr(t.subject_id)}</option>)}
             </select>
           </label>
           {chosen.actions.includes('optional') && <button type="button" className={actionStyle} disabled={schemaWarning || saving}
-            onClick={() => apply({ task: { ...target, is_optional: true }, entries: targetEntries })}>{tr('Áp dụng · Chuyển thành bài tuỳ chọn')}</button>}
-          {context && !chosen.actions.includes('optional') && <OverloadSolutions key={target.id}
+            onClick={() => apply({ task: { ...target, is_optional: true }, entries: targetEntries })}>
+            {tr(target.demo?.optionalStudy ? 'Áp dụng · Chuyển phần ôn tập sang tuỳ chọn' : 'Áp dụng · Chuyển thành bài tuỳ chọn')}
+          </button>}
+          {context && <OverloadSolutions key={target.id}
             ctx={context} task={{ title: target.title, subjectId: target.subject_id, type: target.type, classId: target.class_id }}
             allowGroup={context.allowGroup} appliedGroup={target.student_groups ?? null}
             onApply={plan => {

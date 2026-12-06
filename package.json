@@ -9,7 +9,8 @@
     "lint": "eslint",
     "check:engine": "jiti scripts/check-engine.ts",
     "check:seed": "jiti scripts/check-seed.ts",
-    "seed:12-22": "jiti scripts/seed-class-12-22.ts"
+    "seed:12-22": "jiti scripts/seed-class-12-22.ts",
+    "seed:november": "jiti scripts/seed-november-12-22.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

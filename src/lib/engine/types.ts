@@ -17,6 +17,16 @@ export interface Task {
   is_outline_approved?: boolean;
   /** Giáo viên bộ môn đã giao bài, để cả lớp thấy bài nào của ai */
   teacher_name?: string | null;
+  /** Dữ liệu của kịch bản Workmap lớp 12/22. */
+  demo?: {
+    assignedOn: string;
+    teacherMinutes: number;
+    reportKey?: string;
+    attachment?: string;
+    optionalStudy?: boolean;
+    conflict?: string;
+    solution?: string;
+  };
   /** Danh sách nhóm khi bài được giao theo hình thức làm nhóm */
   student_groups?: StudentGroupPlan | null;
 }

@@ -32,16 +32,17 @@ export type CDCInterventionAction = 'optional' | 'group' | 'deadline' | 'scope';
 export type CDCInterventionTask = Pick<Task, 'id' | 'type'> & KFactors & {
   isGroup?: boolean;
   questions?: readonly QuizQuestion[];
+  demo?: Task['demo'];
 };
 
 /** Pass all eligible assignments in a class's week, including the pending assignment, with quiz questions loaded. */
 export const rankInterventions = <T extends CDCInterventionTask>(tasks: readonly T[]) =>
   tasks.map(task => {
-    const theory = theoreticalCDC(task.type, task.questions);
-    const actions: CDCInterventionAction[] = theory === 1
-      ? ['optional']
-      : theory === 5 ? ['group', 'deadline'] : ['group', 'deadline', 'scope'];
+    const difficulty = theoreticalCDC(task.type, task.questions);
+    const actions: CDCInterventionAction[] = difficulty === 1 || task.demo?.optionalStudy
+      ? ['optional', 'deadline']
+      : difficulty === 5 ? ['group', 'deadline'] : ['group', 'deadline', 'scope'];
 
     if (actions[0] === 'group' && (task.isGroup || task.type === 'presentation_group' || !isDecomposableType(task.type))) actions.shift();
-    return { task, theoreticalCDC: theory, effectiveCDC: effectiveCDC(theory, task), actions };
+    return { task, theoreticalCDC: difficulty, effectiveCDC: effectiveCDC(difficulty, task), actions };
   }).sort((a, b) => a.effectiveCDC - b.effectiveCDC);
