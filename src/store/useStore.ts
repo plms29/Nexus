@@ -198,6 +198,10 @@ export const useStore = create<AppState>((set, get) => ({
           user.email?.toLowerCase() === 'teacher@school.com' ||
           profileSubjects.length >= 8;
 
+        if (isFullAccess && !loadedSubjects.some(s => s.toLowerCase().includes('pháp'))) {
+          loadedSubjects = [...loadedSubjects, 'Tiếng Pháp'];
+        }
+
         resolvedTeacherProfile = {
           id: user.id,
           email: user.email || '',

@@ -30,14 +30,22 @@ export default function Dashboard() {
   const { loadData, refreshCalibration, teacherProfile, subjects, classes } = useStore();
 
   useEffect(() => {
-    loadData();
+    void loadData();
+  }, [loadData, activeTab]);
+
+  useEffect(() => {
+    let active = true;
     fetchQuestionPackages().then(pkgs => {
+      if (!active) return;
       const visible = teacherProfile
         ? pkgs.filter(p => canTeacherManageSubject(teacherProfile, p.subject))
         : pkgs;
       setPkgCount(visible.length);
     }).catch(() => {});
-  }, [loadData, activeTab, teacherProfile]);
+    return () => {
+      active = false;
+    };
+  }, [activeTab, teacherProfile]);
 
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void refreshCalibration(); };

@@ -154,6 +154,36 @@ export function NovemberCalibration({ tasks, workmap, workload }: {
       })}
     </div>
 
+    {overloadDates.length > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-100/95 px-3.5 py-2.5 text-xs text-rose-950 shadow-2xs">
+        <div className="font-extrabold">
+          🚨 {tr('Phát hiện ngày quá tải tuần')} {week.week}:{' '}
+          {overloadDates.map(date => `${dateLabel(date)} (${(overload.minutesByDate[date] / MINUTES_PER_LU).toFixed(2)} / ${MAX_LU_PER_DAY} LU)`).join(', ')}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const firstDate = overloadDates[0];
+              const target = cases.find(({ task }) => entriesByTask.get(task.id)?.some(e => e.date === firstDate))?.task.id ?? cases[0]?.task.id ?? null;
+              setExpanded(target);
+              document.getElementById('cdc-interventions-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1.5 text-[11px] font-extrabold text-white cursor-pointer"
+          >
+            {tr('Xem & Xử lý ngay ↓')}
+          </button>
+          <button
+            type="button"
+            onClick={() => document.getElementById('adaptive-load-example-ii4')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="rounded-lg border border-rose-300 bg-white hover:bg-rose-50 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-900 cursor-pointer"
+          >
+            {tr('Ví dụ II.4 ↓')}
+          </button>
+        </div>
+      </div>
+    )}
+
     <h4 className="font-bold text-slate-900">
       {tr('Tuần')} {week.week} · {week.week <= 2 ? tr('Thu thập dữ liệu K-class (không có tranh chấp)') : tr('Theo dõi LU, CDC và Can thiệp 4 Cổng')}
     </h4>
@@ -219,9 +249,39 @@ export function NovemberCalibration({ tasks, workmap, workload }: {
       }}
     />
 
-    <section className="space-y-2.5">
+    <section id="cdc-interventions-section" className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="font-bold text-slate-900">{tr('Can thiệp quá tải & Xử lý đề xuất theo quyền giáo viên')}</h4>
+        {overloadDates.length > 0 && (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-100/95 px-3.5 py-2.5 text-xs text-rose-950 shadow-2xs">
+        <div className="font-extrabold">
+          🚨 {tr('Phát hiện ngày quá tải tuần')} {week.week}:{' '}
+          {overloadDates.map(date => `${dateLabel(date)} (${(overload.minutesByDate[date] / MINUTES_PER_LU).toFixed(2)} / ${MAX_LU_PER_DAY} LU)`).join(', ')}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const firstDate = overloadDates[0];
+              const target = cases.find(({ task }) => entriesByTask.get(task.id)?.some(e => e.date === firstDate))?.task.id ?? cases[0]?.task.id ?? null;
+              setExpanded(target);
+              document.getElementById('cdc-interventions-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1.5 text-[11px] font-extrabold text-white cursor-pointer"
+          >
+            {tr('Xem & Xử lý ngay ↓')}
+          </button>
+          <button
+            type="button"
+            onClick={() => document.getElementById('adaptive-load-example-ii4')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="rounded-lg border border-rose-300 bg-white hover:bg-rose-50 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-900 cursor-pointer"
+          >
+            {tr('Ví dụ II.4 ↓')}
+          </button>
+        </div>
+      </div>
+    )}
+
+    <h4 className="font-bold text-slate-900">{tr('Can thiệp quá tải & Xử lý đề xuất theo quyền giáo viên')}</h4>
         {teacherProfile && (
           <span className="text-[11px] font-bold text-slate-600">
             {teacherProfile.isFullAccess
@@ -457,9 +517,11 @@ export function NovemberCalibration({ tasks, workmap, workload }: {
       })}
     </section>
 
-    <AdaptiveLoadExampleSimulator
-      occupiedDates={[...new Set(workmap.filter(e => classIds.has(e.task_id)).map(e => e.date))]}
-    />
+    <div id="adaptive-load-example-ii4">
+      <AdaptiveLoadExampleSimulator
+        occupiedDates={[...new Set(workmap.filter(e => classIds.has(e.task_id)).map(e => e.date))]}
+      />
+    </div>
 
     {generatorTask && (
       <TeacherTestGeneratorModal
