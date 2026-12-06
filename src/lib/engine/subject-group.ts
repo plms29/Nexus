@@ -23,7 +23,7 @@ export const getSubjectKey = (subject?: string | null): string => {
     case 'van': case 'van hoc': case 'literature': return 'ngu van';
     case 'su': return 'lich su';
     case 'dia': case 'dia li': return 'dia ly';
-    case 'sinh': return 'sinh hoc';
+    case 'sinh': case 'biology': return 'sinh hoc';
     case 'tin': return 'tin hoc';
     default: return name;
   }

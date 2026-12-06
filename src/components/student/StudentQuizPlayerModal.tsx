@@ -67,59 +67,22 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
 
       fetchQuestionsForTask(task.id).then((qData: DbQuestionItem[]) => {
         if (cancelled) return;
-        if (qData && qData.length > 0) {
-          const mapped: QuestionItem[] = qData.map((q: DbQuestionItem) => ({
+        setQuestions(qData.map(q => {
+          const answer = q.correct_answer.trim();
+          const index = /^[A-D]$/i.test(answer) ? answer.toUpperCase().charCodeAt(0) - 65 : -1;
+          const options: string[] = Array.isArray(q.options) ? q.options : JSON.parse(q.options || '[]');
+          return {
+            ...q,
             id: q.id || crypto.randomUUID(),
-            question_text: q.question_text,
-            options: Array.isArray(q.options) ? q.options : JSON.parse(q.options || '[]'),
-            correct_answer: q.correct_answer,
-            explanation: q.explanation,
-            level: q.level,
-            image_url: q.image_url
-          }));
-          setQuestions(mapped);
-        } else {
-          // Mock fallbacks if package hasn't synced yet
-          setQuestions([
-            {
-              id: 'q1',
-              question_text: 'Tư duy tự học đóng vai trò gì quan trọng nhất trong thời đại công nghệ số?',
-              options: [
-                'A. Giúp học sinh chủ động tìm kiếm kiến thức và rèn kỹ năng tự nghiên cứu',
-                'B. Giảm bớt số lượng giáo viên giảng dạy trên lớp',
-                'C. Giúp học sinh hoàn thành bài tập nhanh hơn mà không cần suy nghĩ',
-                'D. Thay thế hoàn toàn các kỳ thi đánh giá học lực'
-              ],
-              correct_answer: 'A. Giúp học sinh chủ động tìm kiếm kiến thức và rèn kỹ năng tự nghiên cứu',
-              explanation: 'Tự học là năng lực cốt lõi giúp người học chủ động cập nhật tri thức trong kỷ nguyên số.'
-            },
-            {
-              id: 'q2',
-              question_text: 'Phương pháp Pomodoro khuyên chúng ta nên tập trung trong bao lâu trước khi nghỉ giải lao?',
-              options: [
-                'A. 15 phút tập trung, nghỉ 10 phút',
-                'B. 25 phút tập trung, nghỉ 5 phút',
-                'C. 45 phút tập trung, nghỉ 15 phút',
-                'D. 60 phút tập trung, nghỉ 20 phút'
-              ],
-              correct_answer: 'B. 25 phút tập trung, nghỉ 5 phút',
-              explanation: 'Chu kỳ Pomodoro tiêu chuẩn là 25 phút làm việc tập trung cao độ kết hợp 5 phút nghỉ ngắn.'
-            },
-            {
-              id: 'q3',
-              question_text: 'Đâu là thói quen xấu ảnh hưởng tiêu cực nhất đến sự tập trung khi học tập?',
-              options: [
-                'A. Chuẩn bị không gian học thoáng mát',
-                'B. Đặt mục tiêu học tập rõ ràng cho mỗi buổi học',
-                'C. Để thông báo mạng xã hội liên tục bật bên cạnh',
-                'D. Ghi chú bài học bằng sơ đồ tư duy'
-              ],
-              correct_answer: 'C. Để thông báo mạng xã hội liên tục bật bên cạnh',
-              explanation: 'Thông báo điện thoại liên tục gây ngắt quãng luồng tư duy (Focus Flow).'
-            }
-          ]);
-        }
+            options,
+            correct_answer: options.includes(answer) ? answer : options[index] ?? answer,
+          };
+        }));
         startedAt.current = performance.now();
+        setLoading(false);
+      }).catch(() => {
+        if (cancelled) return;
+        setQuestions([]);
         setLoading(false);
       });
     }
@@ -146,7 +109,7 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
   };
 
   const handleSubmitQuiz = () => {
-    if (!task || isSubmitted || loading) return;
+    if (!task || isSubmitted || loading || totalQ === 0) return;
     setElapsed(Math.max(0.01, Math.round((performance.now() - startedAt.current) / 600) / 100));
     const correctCount = calculateScore();
     const pct = Math.round((correctCount / (totalQ || 1)) * 100);
@@ -165,14 +128,14 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
 
   const onTimeout = useEffectEvent(handleSubmitQuiz);
   useEffect(() => {
-    if (!isOpen || loading || isSubmitted) return;
+    if (!isOpen || loading || isSubmitted || totalQ === 0) return;
     const timer = window.setInterval(() => {
       const remaining = Math.max(0, 900 - Math.floor((performance.now() - startedAt.current) / 1000));
       setTimeLeft(remaining);
       if (remaining === 0) { window.clearInterval(timer); onTimeout(); }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isOpen, loading, isSubmitted]);
+  }, [isOpen, loading, isSubmitted, totalQ]);
 
   if (!isOpen || !task) return null;
 
@@ -250,6 +213,8 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
                 <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs font-bold text-slate-500">{tr("Đang tải ngân hàng câu hỏi trắc nghiệm...")}</p>
               </div>
+            ) : totalQ === 0 ? (
+              <p role="status" className="py-12 text-center text-sm text-slate-700">{tr('Chưa có câu hỏi trắc nghiệm cho bài này.')}</p>
             ) : isSubmitted ? (
               /* RESULTS SCREEN */
               <div className="space-y-6 animate-in fade-in duration-300">

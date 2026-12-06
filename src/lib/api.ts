@@ -204,6 +204,7 @@ export async function fetchTasks(classId?: string) {
     essay_steps: d.essay_steps || [],
     is_outline_approved: d.is_outline_approved || false,
     teacher_name: d.teacher_name ?? null,
+    demo: d.demo ?? undefined,
     student_groups: d.student_groups ?? null,
   })) as Task[];
 }

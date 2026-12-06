@@ -1,5 +1,6 @@
 import { addDays, format, parseISO } from 'date-fns';
 import { normalizeClassId } from '../class-utils';
+import { now } from '../demo-clock';
 import { MINUTES_PER_LU, TEST15_THEORY_MINUTES } from './calculator';
 import { rankInterventions } from './cdc';
 import { makeOverload, weekOf } from './detector';
@@ -17,6 +18,8 @@ export interface TimeReport {
   student_name: string;
   theory_minutes: number;
   actual_minutes: number;
+  reported_on?: string | null;
+  created_at?: string | null;
 }
 
 export interface Schedule {
@@ -38,16 +41,29 @@ export function taskTheoryMinutes(task: Task, workmap: WorkmapEntry[]) {
   return task.essay_steps?.reduce((sum, step) => sum + step.minutes, 0) ?? 0;
 }
 
-function classStatistics(classId: string, reports: TimeReport[], tasks: Task[], workmap: WorkmapEntry[]) {
+function classStatistics(classId: string, reports: TimeReport[], tasks: Task[], workmap: WorkmapEntry[],
+  asOf: string, historical: boolean) {
   const grouped = new Map<string, ReportedTask>();
+  const importedTasks = new Map(tasks.filter(task => task.demo?.reportKey)
+    .map(task => [task.demo!.reportKey, task]));
+  const submitted = new Map<string, Map<string, TimeReport>>();
   for (const row of reports) {
-    if (normalizeClassId(row.class_id) !== classId) continue;
-    const task = grouped.get(row.task_key) ?? {
-      key: row.task_key, title: row.task_title || row.task_key, subject: row.subject_id,
-      theoryMinutes: Number(row.theory_minutes), reports: [],
-    };
-    task.reports.push({ minutes: Number(row.actual_minutes) });
-    grouped.set(row.task_key, task);
+    const date = row.reported_on ?? (historical ? row.created_at?.slice(0, 10) : undefined);
+    if (normalizeClassId(row.class_id) !== classId || (date && date > asOf)) continue;
+    const key = (row.reported_on && importedTasks.get(row.task_key)?.id) || row.task_key;
+    const students = submitted.get(key) ?? new Map<string, TimeReport>();
+    const name = row.student_name.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('vi').trim();
+    const existing = students.get(name);
+    if (!existing || (existing.reported_on && !row.reported_on)) students.set(name, row);
+    submitted.set(key, students);
+  }
+  for (const [key, students] of submitted) {
+    const rows = [...students.values()];
+    const first = rows[0];
+    grouped.set(key, {
+      key, title: first.task_title || key, subject: first.subject_id,
+      theoryMinutes: Number(first.theory_minutes), reports: rows.map(row => ({ minutes: Number(row.actual_minutes) })),
+    });
   }
   for (const task of tasks) {
     if (normalizeClassId(task.class_id) !== classId || grouped.has(task.id)) continue;
@@ -57,23 +73,25 @@ function classStatistics(classId: string, reports: TimeReport[], tasks: Task[], 
   return computeKClass([...grouped.values()]);
 }
 
-type LoadTask = Pick<Task, 'class_id' | 'subject_id' | 'is_optional'>;
+type LoadTask = Pick<Task, 'class_id' | 'subject_id' | 'is_optional' | 'demo'>;
 
-export function buildWorkload(reports: TimeReport[], settings: ClassTrackSettings, tasks: Task[], workmap: WorkmapEntry[]) {
+export function buildWorkload(reports: TimeReport[], settings: ClassTrackSettings, tasks: Task[], workmap: WorkmapEntry[],
+  today = format(now(), 'yyyy-MM-dd')) {
   const classes = new Map<string, ReturnType<typeof classStatistics>>();
   const byId = new Map(tasks.map(t => [t.id, t]));
-  function statistics(classId: string) {
+  function statistics(classId: string, asOf?: string) {
     const id = normalizeClassId(classId);
-    const cached = classes.get(id);
+    const key = `${id}:${asOf ?? ''}`;
+    const cached = classes.get(key);
     if (cached) return cached;
-    const result = classStatistics(id, reports, tasks, workmap);
-    classes.set(id, result);
+    const result = classStatistics(id, reports, tasks, workmap, asOf ?? today, asOf !== undefined);
+    classes.set(key, result);
     return result;
   }
-  function factors(task: LoadTask) {
+  function factors(task: LoadTask, asOf?: string) {
     return {
       kTrack: getKTrack(task.class_id, task.subject_id, settings),
-      kClass: statistics(task.class_id).kClassFor(task.subject_id),
+      kClass: statistics(task.class_id, asOf).kClassFor(task.subject_id),
     };
   }
   function measure(theoryMinutes: number, task?: LoadTask) {
@@ -113,6 +131,7 @@ export function scheduleSteps(task: Task, steps: SchedulableStep[], start: strin
   if (task.type === 'test15') {
     const studyDate = test15StudyDate(deadline);
     const label = steps[0]?.name || task.title;
+    const minutes = task.demo ? steps[0]?.min ?? TEST15_THEORY_MINUTES : TEST15_THEORY_MINUTES;
     return {
       task,
       entries: [{
@@ -120,8 +139,8 @@ export function scheduleSteps(task: Task, steps: SchedulableStep[], start: strin
         date: studyDate,
         step_name: label,
         subject_group: getSubjectGroup(task.subject_id),
-        minutes: TEST15_THEORY_MINUTES,
-        lu: TEST15_THEORY_MINUTES / MINUTES_PER_LU,
+        minutes,
+        lu: minutes / MINUTES_PER_LU,
       }],
     };
   }
@@ -134,7 +153,8 @@ export function scheduleSteps(task: Task, steps: SchedulableStep[], start: strin
 }
 
 /** Overlay proposed changes once and check every day/week touched by the new schedules. */
-export function reviewSchedules(tasks: Task[], workmap: WorkmapEntry[], workload: Workload, plans: Schedule[]) {
+export function reviewSchedules(tasks: Task[], workmap: WorkmapEntry[], workload: Workload, plans: Schedule[],
+  conflictDates: readonly string[] = []) {
   const changed = new Set(plans.map(p => p.task.id));
   const classId = normalizeClassId(plans[0].task.class_id);
   const classTasks = [...tasks.filter(t => !changed.has(t.id)), ...plans.map(p => p.task)]
@@ -142,7 +162,7 @@ export function reviewSchedules(tasks: Task[], workmap: WorkmapEntry[], workload
   const byId = new Map(classTasks.map(t => [t.id, t]));
   const added = plans.flatMap(p => p.entries);
   const entries = [...workmap.filter(e => !changed.has(e.task_id)), ...added].filter(e => byId.has(e.task_id));
-  const dates = new Set(added.map(e => e.date));
+  const dates = new Set([...added.map(e => e.date), ...conflictDates]);
   const weeks = new Set([...dates].map(weekOf));
   const totals = makeOverload(entries.filter(e => weeks.has(weekOf(e.date))), e => workload.measure(e.minutes, byId.get(e.task_id)).minutes);
   const overloadedDates = totals.overloadedDates.filter(d => dates.has(d));

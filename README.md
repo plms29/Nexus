@@ -24,6 +24,8 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 `npm run seed:12-22` and `npm run seed:12-22 -- --preview` require `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. `npm run seed:12-22 -- --dry-run` is offline and needs no credentials.
 
+For the November–December 12/22 scenario, apply `20261203120000_seed_november_12_22.sql`, put the private calibration export in `scripts/data/kclass-1222-november.local.json`, and run `npm run seed:november`. The checked-in fixture is synthetic and used by `check:seed`. The script reads the 12 original TeX files from Downloads or `NEXUS_ASSIGNMENT_DIR` and renders PDFs with Tectonic. Use `--dry-run` to check the file inputs or `--upload-files` to update only the original files and PDFs in Storage. Set `NEXUS_ASSIGNMENT_PDF_DIR` to upload a pre-rendered set.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

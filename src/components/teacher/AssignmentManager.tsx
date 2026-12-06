@@ -9,10 +9,12 @@ import { WorkloadFigures, OptionalBadge } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { Task } from '@/lib/engine/types';
 import { TEST15_THEORY_MINUTES, MINUTES_PER_LU } from '@/lib/engine/calculator';
-import { test15StudyDate, type Schedule } from '@/lib/engine/workload';
+import { taskTheoryMinutes, test15StudyDate, type Schedule } from '@/lib/engine/workload';
 import { normalizeClassId } from '@/lib/class-utils';
+import { isClassSubject } from '@/lib/november-demo';
 import { getTaskTypeLabel } from '@/lib/engine/task-templates';
 import { WorkloadPreviewModal } from './WorkloadPreviewModal';
+import { AssignmentAttachment } from '../AssignmentAttachment';
 import { 
   fetchQuestionsForTask, 
   saveQuestionInDb,
@@ -54,11 +56,15 @@ export const AssignmentManager: React.FC = () => {
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editClassId, setEditClassId] = useState('');
-  const [editSubjectId, setEditSubjectId] = useState('');
+  const [selectedEditSubject, setEditSubjectId] = useState('');
+  const editSubjects = [...new Set([...subjects, ...(editingTask ? [editingTask.subject_id] : [])])]
+    .filter(subject => isClassSubject(editClassId, subject));
+  const editSubjectId = editSubjects.includes(selectedEditSubject) ? selectedEditSubject : editSubjects[0] ?? '';
   const [editDeadline, setEditDeadline] = useState('');
   const [editIsGroup, setEditIsGroup] = useState(false);
   const [isSavingTask, setIsSavingTask] = useState(false);
   const [previewEditTask, setPreviewEditTask] = useState<Task | null>(null);
+  const editTestMinutes = previewEditTask?.demo ? taskTheoryMinutes(previewEditTask, workmap) || TEST15_THEORY_MINUTES : TEST15_THEORY_MINUTES;
 
   // Delete Task Modal State
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
@@ -106,7 +112,7 @@ export const AssignmentManager: React.FC = () => {
   // Submit Edit Task
   const handleSaveTaskEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTask || !editTitle.trim()) return;
+    if (!editingTask || !editTitle.trim() || !editSubjectId) return;
 
     const normalizedEditClass = normalizeClassId(editClassId) || editingTask.class_id;
     const isTest15Reschedule =
@@ -176,32 +182,7 @@ export const AssignmentManager: React.FC = () => {
     setIsAddingNewQuestion(false);
     setEditingQuestion(null);
 
-    const fetched = await fetchQuestionsForTask(task.id);
-    if (fetched && fetched.length > 0) {
-      setQuestionsList(fetched);
-    } else {
-      // Default demo questions if empty
-      setQuestionsList([
-        {
-          id: 'demo-1',
-          task_id: task.id,
-          question_text: `Câu 1 (${tr(task.title)}): Hãy chọn khẳng định đúng nhất về chủ đề này.`,
-          options: ['Đáp án A: Đúng hoàn toàn', 'Đáp án B: Sai một phần', 'Đáp án C: Chưa đủ dữ kiện', 'Đáp án D: Tất cả đều sai'],
-          correct_answer: 'A',
-          level: 'l1',
-          explanation: 'Giải thích chi tiết: Lựa chọn A thỏa mãn đầy đủ các điều kiện lý thuyết.'
-        },
-        {
-          id: 'demo-2',
-          task_id: task.id,
-          question_text: `Câu 2 (${tr(task.title)}): Tính toán giá trị hoặc phân tích tình huống thực tế sau.`,
-          options: ['Phương án 1: Kết quả = 100', 'Phương án 2: Kết quả = 250', 'Phương án 3: Kết quả = 500', 'Phương án 4: Kết quả = 1000'],
-          correct_answer: 'B',
-          level: 'l2',
-          explanation: 'Giải thích chi tiết: Áp dụng công thức và tính ra giá trị 250.'
-        }
-      ]);
-    }
+    setQuestionsList(await fetchQuestionsForTask(task.id));
     setIsLoadingQuestions(false);
   };
 
@@ -393,6 +374,9 @@ export const AssignmentManager: React.FC = () => {
 
                   {/* Task Meta Details */}
                   <div className="space-y-1.5 text-xs text-slate-500 font-semibold bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                    {task.demo && <div className="flex items-center justify-between">
+                      <span>{tr('GV ước lượng')}</span><strong>{task.demo.teacherMinutes} {tr('phút')}</strong>
+                    </div>}
                     <div className="flex items-center justify-between">
                       <span>{tr("Dạng bài:")}</span>
                       <strong className="text-slate-800 capitalize">
@@ -418,14 +402,14 @@ export const AssignmentManager: React.FC = () => {
 
                 {/* Teacher Action Buttons */}
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
+                  {task.demo?.attachment ? <AssignmentAttachment path={task.demo.attachment} title={task.title} /> : task.type === 'quiz' && <button
                     type="button"
                     onClick={() => handleOpenQuestionsModal(task)}
                     className="flex-1 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-blue-200/60 cursor-pointer"
                     title={tr("Quản lý & Chỉnh sửa câu hỏi")}
                   >
                     <HelpCircle className="w-3.5 h-3.5" /> {tr("Câu hỏi")}
-                  </button>
+                  </button>}
 
                   <button
                     type="button"
@@ -514,9 +498,8 @@ export const AssignmentManager: React.FC = () => {
                       onChange={e => setEditSubjectId(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold focus:ring-2 focus:ring-blue-500 focus:outline-none"
                     >
-                      {subjects?.map((s: string) => (
-                        <option key={s} value={s}>{tr(s)}</option>
-                      ))}
+                      {!editSubjects.length && <option value="">{tr('Chưa có môn phù hợp cho lớp này')}</option>}
+                      {editSubjects.map(subject => <option key={subject} value={subject}>{tr(subject)}</option>)}
                     </select>
                   </div>
                 </div>
@@ -559,7 +542,7 @@ export const AssignmentManager: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSavingTask}
+                    disabled={isSavingTask || !editSubjectId}
                     className="px-6 py-2.5 rounded-xl font-extrabold text-xs bg-blue-600 hover:bg-blue-700 text-white shadow-md flex items-center gap-2"
                   >
                     <Save className="w-4 h-4" /> {isSavingTask ? tr("Đang lưu...") : tr("Lưu Thay Đổi")}
@@ -963,8 +946,8 @@ export const AssignmentManager: React.FC = () => {
           steps={[
             {
               name: previewEditTask.title,
-              min: TEST15_THEORY_MINUTES,
-              lu: TEST15_THEORY_MINUTES / MINUTES_PER_LU,
+              min: editTestMinutes,
+              lu: editTestMinutes / MINUTES_PER_LU,
               dayOffset: 0,
             },
           ]}

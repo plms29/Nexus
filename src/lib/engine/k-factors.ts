@@ -76,4 +76,5 @@ export const computeKClass = <T extends TaskTimeReports>(assignments: readonly T
 export const applyKFactors = (value: number, { kTrack = 1, kClass = 1 }: KFactors = {}): number =>
   value * kTrack * kClass;
 
-export const effectiveMinutes = applyKFactors;
+export const effectiveMinutes = (value: number, { kClass = 1 }: KFactors = {}): number =>
+  value * kClass;

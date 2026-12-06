@@ -17,7 +17,7 @@ import {
   FileText
 } from 'lucide-react';
 import clsx from 'clsx';
-import { format, addDays } from 'date-fns';
+import { format, addDays, parseISO } from 'date-fns';
 import { now } from '@/lib/demo-clock';
 import { useWorkload } from '@/store/useWorkload';
 import { exceedsLoadCap } from '@/lib/engine/detector';
@@ -59,42 +59,22 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
     if (!isOpen) return [];
 
     const today = now();
-    const dates: Date[] = [];
-
-    if (timeRange === '1-past') {
-      const yesterday = new Date(today);
-      yesterday.setDate(today.getDate() - 1);
-      for (let i = 0; i < 5; i++) {
-        const d = new Date(yesterday);
-        d.setDate(yesterday.getDate() + i);
-        dates.push(d);
-      }
-    } else if (timeRange === '14-days') {
-      for (let i = 0; i < 14; i++) {
-        const d = new Date(today);
-        d.setDate(today.getDate() + i);
-        dates.push(d);
-      }
-    } else if (timeRange === 'all') {
-      const monday = new Date(today);
-      monday.setDate(today.getDate() - 3);
-      for (let i = 0; i < 10; i++) {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + i);
-        dates.push(d);
-      }
+    const classTasks = tasks.filter(task => selectedClass === 'all' || normalizeClassId(task.class_id) === normalizeClassId(selectedClass));
+    const tasksById = new Map(classTasks.map(task => [task.id, task]));
+    const classEntries = workmap.filter(entry => tasksById.has(entry.task_id));
+    const scheduledIds = new Set(classEntries.map(entry => entry.task_id));
+    const unscheduled = classTasks.filter(task => task.deadline && !scheduledIds.has(task.id));
+    let dates: Date[];
+    if (timeRange === 'all') {
+      dates = [...new Set([
+        format(today, 'yyyy-MM-dd'),
+        ...classEntries.map(entry => entry.date),
+        ...unscheduled.map(task => task.deadline),
+      ])].sort().map(date => parseISO(date));
     } else {
-      // 7-days default
-      const currentDay = today.getDay(); // 0: Sun, 1: Mon...
-      const distanceToMon = currentDay === 0 ? -6 : 1 - currentDay;
-      const monday = new Date(today);
-      monday.setDate(today.getDate() + distanceToMon);
-
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + i);
-        dates.push(d);
-      }
+      const length = timeRange === '1-past' ? 1 : timeRange === '14-days' ? 14 : 7;
+      const start = timeRange === '1-past' ? addDays(today, -1) : today;
+      dates = Array.from({ length }, (_, index) => addDays(start, index));
     }
 
     return dates.map(d => {
@@ -105,41 +85,11 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
       const fullDateStr = format(d, 'dd/MM/yyyy');
       const isToday = dateStr === format(today, 'yyyy-MM-dd');
 
-      // Filter workmap entries for this day
-      const dayEntries = workmap.filter(w => {
-        if (w.date !== dateStr) return false;
-        if (selectedClass !== 'all') {
-          const task = tasks.find(t => t.id === w.task_id);
-          if (task && normalizeClassId(task.class_id) !== normalizeClassId(selectedClass)) return false;
-        }
-        return true;
-      });
-
-      const dayTasks: { task: Task; entry: typeof workmap[number] | null; id: string }[] = [];
-      dayEntries.forEach((e, idx) => {
-        const task = tasks.find(t => t.id === e.task_id);
-        if (task) {
-          dayTasks.push({
-            entry: e,
-            task,
-            id: `${e.task_id}-${idx}`
-          });
-        }
-      });
-
-      // Include tasks with deadline matching this date if not added
-      tasks.forEach(t => {
-        if (selectedClass !== 'all' && normalizeClassId(t.class_id) !== normalizeClassId(selectedClass)) return;
-        if (t.deadline === dateStr) {
-          if (!workmap.some(e => e.task_id === t.id)) {
-            dayTasks.push({
-              entry: null,
-              task: t,
-              id: t.id
-            });
-          }
-        }
-      });
+      const dayEntries = classEntries.filter(entry => entry.date === dateStr);
+      const dayTasks = [
+        ...dayEntries.map((entry, index) => ({ entry, task: tasksById.get(entry.task_id)!, id: `${entry.task_id}-${index}` })),
+        ...unscheduled.filter(task => task.deadline === dateStr).map(task => ({ entry: null, task, id: task.id })),
+      ];
 
       const totalLU = dayEntries.reduce((sum, e) => sum + (Number(e.lu) || 0), 0);
       const totalMinutes = dayEntries.reduce((sum, e) => sum + (Number(e.minutes) || 0), 0);
@@ -157,7 +107,7 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
         totalMinutes
       };
     });
-  }, [isOpen, timeRange, selectedClass, tasks, workmap]);
+  }, [isOpen, timeRange, selectedClass, tasks, workmap, dateLocale]);
 
   if (!isOpen) return null;
 

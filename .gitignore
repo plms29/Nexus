@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/scripts/data/kclass-1222-november.local.json
 
 # next.js
 /.next/

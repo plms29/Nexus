@@ -42,6 +42,7 @@ import { useWorkload } from '@/store/useWorkload';
 import { exceedsLoadCap } from '@/lib/engine/detector';
 import { WorkloadFigures, OptionalBadge, WeeklyLoad, CalibrationWarning } from '@/components/WorkloadFigures';
 import { TimeReportForm } from '@/components/student/TimeReportForm';
+import { AssignmentDocument } from '@/components/AssignmentAttachment';
 import { TASK_TYPE_OPTIONS, getTaskTypeLabel } from '@/lib/engine/task-templates';
 
 type SubjectColor = 'red' | 'green' | 'blue' | 'teal' | 'pink' | 'yellow' | 'purple' | 'orange';
@@ -107,6 +108,7 @@ export default function StudentWorkmap() {
   const [selectedQuizTask, setSelectedQuizTask] = useState<Task | null>(null);
   const [selectedTest15Task, setSelectedTest15Task] = useState<Task | null>(null);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const autoOpenedOnboarding = useRef(false);
   const [checkedOutlineIds, setCheckedOutlineIds] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -117,15 +119,19 @@ export default function StudentWorkmap() {
   const [assignmentsFilterStatus, setAssignmentsFilterStatus] = useState<string>('all');
 
   useEffect(() => {
-    loadStudentData();
+    let cancelled = false;
+    void loadStudentData()
+      .catch(error => console.warn('Could not load the student profile:', error))
+      .finally(() => { if (!cancelled) setProfileLoaded(true); });
+    return () => { cancelled = true; };
   }, [loadStudentData]);
 
   useEffect(() => {
-    if (!studentProfile.isOnboarded && !autoOpenedOnboarding.current) {
+    if (profileLoaded && !studentProfile.isOnboarded && !autoOpenedOnboarding.current) {
       autoOpenedOnboarding.current = true;
       setShowOnboarding(true);
     }
-  }, [studentProfile.isOnboarded]);
+  }, [profileLoaded, studentProfile.isOnboarded]);
 
   // Build day columns on Student Workmap timeline dynamically from database
   const dayColumns: DayColumn[] = useMemo(() => {
@@ -788,7 +794,7 @@ export default function StudentWorkmap() {
                       ) : (
                         <>
                           <FileText className="w-3.5 h-3.5" />
-                          <span>{tr("Xem Dàn Ý Essay")}</span>
+                          <span>{tr(task.demo?.attachment ? "Xem đề bài" : "Xem Dàn Ý Essay")}</span>
                         </>
                       )}
                     </button>
@@ -848,9 +854,11 @@ export default function StudentWorkmap() {
         task={selectedTest15Task}
       />
 
+      {realEssayTask?.demo?.attachment && <AssignmentDocument key={realEssayTask.id} path={realEssayTask.demo.attachment}
+        title={realEssayTask.title} onClose={() => setSelectedEssayTask(null)} />}
       {/* Essay Detail & Outline Guidance Modal */}
       <AnimatePresence>
-        {selectedEssayTask && (
+        {selectedEssayTask && !realEssayTask?.demo?.attachment && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
             {/* Backdrop */}
             <motion.div
