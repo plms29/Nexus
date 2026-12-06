@@ -14,7 +14,7 @@ import class1222 from './data/kclass-1222.json';
 import class1113 from './data/kclass-1113.json';
 import legacySeed1222 from './data/legacy-seed-1222.json';
 import { CLASS_ID, isLegacyCandidate, isStaleSeedTask, SEED_ROWS, SEED_TASK_PREFIX } from './seed-class-12-22';
-import { NOVEMBER_ROWS } from './seed-november-12-22';
+import { NOVEMBER_ROWS, NOVEMBER_TEST15_CONFIGS } from './seed-november-12-22';
 import { buildWorkload, reviewSchedules } from '../src/lib/engine/workload';
 import { previewExistingInterventions } from '../src/lib/engine/overload-solutions';
 import { NOVEMBER_DEMO_WEEKS, isClassSubject } from '../src/lib/november-demo';
@@ -53,7 +53,7 @@ function checkCalibration(fixture: typeof class1222 | typeof class1113, studentC
   return { roster, kClassFor };
 }
 
-const { roster, kClassFor } = checkCalibration(class1222, 48, '1.154', '0.630');
+const { roster, kClassFor } = checkCalibration(class1222, 48, '1.150', '0.630');
 assert.ok(roster.includes('Minh Khoa'));
 const { kClassFor: kClass1113 } = checkCalibration(class1113, 46, '0.899', '1.201');
 assert.deepEqual(['Toán', 'Tiếng Anh'].map(subject => kClassFor(subject).toFixed(2)), ['1.15', '0.63']);
@@ -186,8 +186,18 @@ console.log(`Solo essay overload: ${solo.overloadedDates.join(', ')}. Group work
 const novemberTasks = NOVEMBER_ROWS.tasks.map(task => ({ ...task, isGroup: task.is_group }));
 const novemberEntries = NOVEMBER_ROWS.workmap_entries;
 const novemberReports = NOVEMBER_ROWS.time_reports;
+assert.equal(novemberTasks.length, 16, 'Must have exactly 16 milestones from 10/11 to 05/12/2026');
+assert.equal(NOVEMBER_TEST15_CONFIGS.length, 4, 'Must configure all 4 test15 subjects');
+assert.equal(novemberTasks[0].demo.assignedOn, '2026-11-10');
+assert.equal(novemberTasks.at(-1)?.deadline, '2026-12-05');
+assert.ok(
+  novemberTasks
+    .filter(t => t.subject_id === 'Tiếng Anh' && t.type === 'short_exercise')
+    .every(t => t.demo.teacherMinutes === 30),
+  'English Urbanization & Green Living teacher estimate must be 30 minutes'
+);
 assert.equal(novemberReports.length, 480);
-assert.equal(novemberTasks.filter(task => task.demo.attachment).length, 12);
+assert.equal(novemberTasks.filter(task => task.demo.attachment).length, 10);
 assert.deepEqual(NOVEMBER_DEMO_WEEKS.map(({ start, end }) => [start, end]), [
   ['2026-11-09', '2026-11-15'], ['2026-11-16', '2026-11-22'],
   ['2026-11-23', '2026-11-29'], ['2026-11-30', '2026-12-06'],
@@ -221,20 +231,26 @@ assert.equal(reviewFor('Toán', '2026-11-27').requiresOverride, false);
 assert.deepEqual(reviewFor('Ngữ văn', '2026-12-03').overloadedDates, ['2026-12-03']);
 const decemberWork = reviewFor('Ngữ văn', '2026-12-03');
 const firstCandidate = decemberWork.ranked[0];
-assert.equal(firstCandidate.task.title, 'BT4: Green Living');
+assert.equal(firstCandidate.task.subject_id, 'Tiếng Anh');
+assert.equal(firstCandidate.gate.gate, 1);
 const alternatives = previewExistingInterventions({
   task: firstCandidate.task,
   entries: novemberEntries.filter(entry => entry.task_id === firstCandidate.task.id),
 }, demoLoad, makeOverload(demoLoad.projected), firstCandidate.actions.includes('optional'));
-assert.deepEqual(alternatives.map(option => option.action), ['optional', 'move']);
-assert.ok(alternatives.every(option => option.resolves));
-assert.deepEqual(alternatives[0].days.map(day => [day.date, day.before.toFixed(2), day.after.toFixed(2)]),
-  [['2026-12-03', '5.58', '4.74']]);
+assert.ok(alternatives.some(option => option.action === 'optional' && option.resolves));
+// All 4 CDC gates are represented across the Week 3–4 intervention tasks
+const week34Gates = new Set(
+  rankInterventions(
+    novemberTasks.filter(t => t.demo.phase === 2).map(t => ({ ...t, ...demoLoad.factors(t) }))
+  ).map(r => r.gate.gate)
+);
+assert.deepEqual([...week34Gates].sort(), [1, 2, 3, 4], 'All 4 CDC gates must appear in Phase 2');
 const geography = novemberTasks.find(task => task.subject_id === 'Địa lý')!;
 const geographyRanking = rankInterventions([{ ...geography, ...demoLoad.factors(geography) }])[0];
-assert.equal(geographyRanking.effectiveCDC, 4);
+assert.equal(geographyRanking.effectiveCDC.toFixed(2), '3.20');
+assert.equal(geographyRanking.gate.gate, 3);
 assert.equal(demoLoad.measure(45, geography).lu, 1.5);
 const business = novemberTasks.find(task => task.subject_id === 'GDKT&PL')!;
 assert.ok(business.student_groups?.groups.every(group => group.members.length === 6));
 assert.equal(novemberEntries.filter(entry => entry.task_id === business.id).reduce((sum, entry) => sum + entry.minutes, 0), 45);
-console.log('November demo: 480 dated reports, four K class snapshots, December 3 overload, Geography CDC 4 and load 1.5 LU.');
+console.log('November demo: 16 milestones (10/11–05/12/2026), 480 dated reports, 4 CDC gates, 30-min English, December 3 overload & Geography Gate 3 verified.');

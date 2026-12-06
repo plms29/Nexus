@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { calculateQuizDuration, DEFAULT_SECONDS_PER_LEVEL, getSecondsPerLevel } from '../src/lib/engine/calculator';
-import { effectiveCDC, rankInterventions, theoreticalCDC } from '../src/lib/engine/cdc';
+import { calculateBloomLU, calculateQuizDuration, DEFAULT_SECONDS_PER_LEVEL, getSecondsPerLevel } from '../src/lib/engine/calculator';
+import { effectiveCDC, getCDCGate, rankInterventions, theoreticalCDC, theoreticalCDCFromBloom } from '../src/lib/engine/cdc';
 import { makeOverload } from '../src/lib/engine/detector';
 import { computeKClass, effectiveMinutes, getClassTrack, getKTrack } from '../src/lib/engine/k-factors';
-import { buildWorkload, chooseIntervention, reviewSchedules, scheduleSteps, type Schedule, type TimeReport } from '../src/lib/engine/workload';
+import { buildWorkload, chooseIntervention, reviewSchedules, scheduleSteps, test15StudyDates, type Schedule, type TimeReport } from '../src/lib/engine/workload';
 import { buildOverloadSolutions, findEarliestSafeDeadline, type PlanContext } from '../src/lib/engine/overload-solutions';
 import { checkLateAssignment } from '../src/lib/engine/late-assignment';
 import { extractRequestedQuestionCount, parseRequestedFormat, validatePracticeTest } from '../src/lib/test15';
+import { buildMathWorkmapPracticeTest, MATH_TEST15_DEFAULT_FORMAT, MATH_WORKMAP_TRAINING_MATERIAL } from '../src/lib/test15-presets';
+import { canTeacherEditClassTrack, canTeacherEditTask, canTeacherManageClass, canTeacherManageSubject, type TeacherAccountProfile } from '../src/lib/teacher-permissions';
 import type { Task, WorkmapEntry } from '../src/lib/engine/types';
 import { classId, assignments } from './data/kclass-1222.json';
 
@@ -15,7 +17,8 @@ const near = (actual: number | null, expected: number) => {
 };
 
 const { tasks, kClassFor } = computeKClass(assignments);
-assert.equal(kClassFor('TOAN').toFixed(3), '1.154');
+// Cumulative K_class^(m) = ((m-1)*K_class^(m-1) + K_session^(m)) / m
+assert.equal(kClassFor('TOAN').toFixed(3), '1.150');
 assert.equal(kClassFor('English').toFixed(3), '0.630');
 assert.equal(kClassFor('Vật lý'), 1);
 
@@ -41,12 +44,15 @@ const edge = computeKClass([report(7, ...Array(48).fill(8.05)), report(40, 40.01
 near(edge.tasks[0].deviation, 0.15);
 assert.equal(edge.tasks[0].shouldAlert, false);
 near(edge.tasks[1].avgMinutes, 40.01);
-near(edge.kClassFor('Toan'), (8.05 + 40.01) / 47);
+near(edge.kClassFor('Toan'), (8.05 / 7 + 40.01 / 40) / 2);
 assert.equal(computeKClass([]).kClassFor('Math'), 1);
 const invalid = [report(60), report(60, -1, NaN, 0), ...[0, -1, NaN, Infinity].map(theory => report(theory, 10))];
 const ignored = computeKClass(invalid);
 assert.equal(ignored.kClassFor('Math'), 1);
-assert.deepEqual(ignored.tasks, invalid.map(task => ({ task, avgMinutes: null, maeMinutes: null, deviation: null, shouldAlert: false })));
+assert.deepEqual(ignored.tasks, invalid.map(task => ({
+  task, avgMinutes: null, maeMinutes: null, deviation: null,
+  kSession: null, kClassBefore: null, kClassAfter: null, aiPredictedMinutes: null, aiErrorMinutes: null, shouldAlert: false,
+})));
 assert.equal(computeKClass([report(100, 115.001)]).tasks[0].shouldAlert, true);
 const symmetric = computeKClass([report(100, 80, 120)]);
 assert.equal(symmetric.kClassFor('Math'), 1);
@@ -70,6 +76,7 @@ const trackCases = [
   ['Âm nhạc', 0.8, 0.8], ['', 1, 1], ['  ', 1, 1],
 ] as const;
 assert.equal(getClassTrack(classId), 'toan-ly-anh');
+assert.equal(getClassTrack('11/19'), 'toan-ly-hoa');
 assert.equal(getClassTrack('11/13'), 'toan-ly-hoa');
 for (const [subject, englishTrack, chemistryTrack] of trackCases) {
   assert.equal(getKTrack(classId, subject), englishTrack);
@@ -90,16 +97,27 @@ assert.equal(effectiveMinutes(40), 40);
 assert.equal(effectiveMinutes(40, { kClass: 0 }), 0);
 
 const levels = [{ level: 'l1' }, { level: 'l2' }, { level: 'l3' }, { level: 'l4' }];
-assert.deepEqual(getSecondsPerLevel(' Toán  học '), { l1: 37, l2: 75, l3: 165, l4: 270 });
+assert.deepEqual(getSecondsPerLevel(' Toán  học '), { l1: 37.5, l2: 75, l3: 165, l4: 270 });
 assert.deepEqual(getSecondsPerLevel('English'), DEFAULT_SECONDS_PER_LEVEL);
 assert.equal(calculateQuizDuration(levels, getSecondsPerLevel('Math')).totalMinutes, 10);
-assert.equal(calculateQuizDuration(levels).totalMinutes, 8);
+assert.equal(calculateQuizDuration(levels).totalMinutes, 10);
+near(calculateBloomLU(65), 65 / 30);
 const mixedLevels = [{ level: 'L3' }, { level: ' l4 ' }, { level: null }, {}];
 assert.deepEqual(calculateQuizDuration(mixedLevels).countByLevel, { l1: 2, l2: 0, l3: 1, l4: 1 });
 assert.equal(theoreticalCDC('quiz'), 1);
 assert.equal(theoreticalCDC('quiz', []), 1);
-assert.equal(theoreticalCDC('quiz', mixedLevels), 3);
-assert.equal(theoreticalCDC('quiz', levels), 3);
+// PDF page 5/33 worked examples:
+// Math Oxyz: 15p NB-TH (1.0), 20p VD (3.5), 30p VDC (5.0) => 235/65 = 3.615 -> * 1.2 * 1.2 = 5.21 (Gate 4)
+assert.equal(theoreticalCDCFromBloom({ l1: 15, l3: 20, l4: 30 }).toFixed(2), '3.62');
+assert.equal(effectiveCDC(theoreticalCDCFromBloom({ l1: 15, l3: 20, l4: 30 }), { kClass: 1.2, kTrack: 1.2 }).toFixed(2), '5.21');
+// Literature: 42p NB-TH + chép tay (1.0), 3p VD (3.5) => 52.5/45 = 1.17 -> * 1.0 * 0.8 = 0.93 (Gate 1)
+assert.equal(theoreticalCDCFromBloom({ l1: 42, l3: 3 }).toFixed(2), '1.17');
+assert.equal(getCDCGate(1.5).gate, 1);
+assert.equal(getCDCGate(1.51).gate, 2);
+assert.equal(getCDCGate(2.5, { isAtomic: true }).gate, 3);
+assert.equal(getCDCGate(3.0).gate, 2);
+assert.equal(getCDCGate(4.5).gate, 3);
+assert.equal(getCDCGate(4.51).gate, 4);
 assert.equal(theoreticalCDC('short_exercise'), 1);
 assert.equal(theoreticalCDC('mindmap_short'), 1);
 assert.equal(theoreticalCDC('mindmap_long'), 3.5);
@@ -116,11 +134,11 @@ const ranked = rankInterventions([
   { id: 'chart', type: 'chart' },
   { id: 'hard-quiz', type: 'quiz', questions: levels.slice(2), ...english },
 ]);
-assert.deepEqual(ranked.map(({ task, actions }) => [task.id, actions]), [
-  ['english-quiz', ['optional', 'deadline']],
-  ['hard-quiz', ['deadline']],
-  ['chart', ['group', 'deadline', 'scope']],
-  ['math-essay', ['group', 'deadline']],
+assert.deepEqual(ranked.map(({ task, actions, gate }) => [task.id, gate.gate, actions]), [
+  ['english-quiz', 1, ['optional', 'deadline']],
+  ['hard-quiz', 3, ['deadline', 'scope']],
+  ['chart', 3, ['deadline', 'scope']],
+  ['math-essay', 4, ['deadline']],
 ]);
 assert.deepEqual(rankInterventions([
   { id: 'mixed-quiz', type: 'quiz', questions: mixedLevels },
@@ -276,42 +294,61 @@ const extension = findEarliestSafeDeadline(twoSteps, {
 assert.equal(extension?.deadline, wednesday);
 assert.deepEqual(extension.evaluation.schedule.entries.map(e => e.date), [date, wednesday]);
 
-// 15-minute test: 15 theory minutes (0.5 LU) placed the day before test date, factors applied once.
+// 15-minute test: automatically scheduled 2 days before test date (D-2 and D-1, 15m each = 30m = 1.0 LU total).
+assert.deepEqual(test15StudyDates('2026-12-06'), ['2026-12-04', '2026-12-05']);
 const test15Task: Task = { ...makeTask('math-test15', 'test15', 'Toán'), deadline: '2026-12-10' };
 const test15Plan = scheduleSteps(test15Task, [{ name: 'KT 15p', min: 15, lu: 0.5, dayOffset: 0 }],
   '2026-12-03', '2026-12-10', {}, workload);
-assert.equal(test15Plan.entries.length, 1);
-assert.equal(test15Plan.entries[0].date, '2026-12-09');
-assert.equal(test15Plan.entries[0].minutes, 15);
+assert.equal(test15Plan.entries.length, 2);
+assert.deepEqual(test15Plan.entries.map(e => e.date), ['2026-12-08', '2026-12-09']);
+assert.deepEqual(test15Plan.entries.map(e => e.minutes), [15, 15]);
 near(test15Plan.entries[0].lu, 0.5);
 const test15Load = workload.measure(test15Plan.entries[0].minutes, test15Task);
 near(test15Load.minutes, effectiveMinutes(15, math));
 near(test15Load.lu, effectiveMinutes(15, math) / 30);
 assert.deepEqual(rankInterventions([{ id: test15Task.id, type: 'test15', ...math }])[0].actions, ['deadline']);
 
-// Regression #3: editing a 15-minute test date moves the single 15-minute entry to the new day before (no LU left on old day).
+// Regression #3: editing a 15-minute test date moves the 2 revision entries to the new D-2 and D-1 (no LU left on old days).
 const movedTest15Task: Task = { ...test15Task, deadline: '2026-12-12' };
 const movedTest15Plan = scheduleSteps(movedTest15Task, [{ name: movedTest15Task.title, min: 15, lu: 0.5, dayOffset: 0 }],
   '2026-12-03', '2026-12-12', {}, workload);
-assert.equal(movedTest15Plan.entries.length, 1);
-assert.equal(movedTest15Plan.entries[0].date, '2026-12-11');
+assert.equal(movedTest15Plan.entries.length, 2);
+assert.deepEqual(movedTest15Plan.entries.map(e => e.date), ['2026-12-10', '2026-12-11']);
 const movedReview = reviewSchedules([test15Task], test15Plan.entries, workload, [movedTest15Plan]);
 const movedTaskEntries = movedReview.entries.filter(e => e.task_id === test15Task.id);
-assert.equal(movedTaskEntries.length, 1);
-assert.equal(movedTaskEntries[0].date, '2026-12-11');
-assert.equal(movedTaskEntries[0].minutes, 15);
-near(movedTaskEntries[0].lu, 0.5);
+assert.equal(movedTaskEntries.length, 2);
+assert.deepEqual(movedTaskEntries.map(e => e.date), ['2026-12-10', '2026-12-11']);
 assert.equal(movedReview.entries.some(e => e.date === '2026-12-09'), false);
 assert.equal(movedReview.minutesByDate['2026-12-09'], undefined);
 near(movedReview.minutesByDate['2026-12-11'], effectiveMinutes(15, math));
 
-// Regression #4: late-assignment check for test15 evaluates the study date (day before test) and suggests earliestWorkDate + 1.
+// Regression #4: late-assignment check for test15 evaluates the 2-day revision window and suggests earliestWorkDate + 2.
 const lateTest15 = checkLateAssignment('2026-12-03', '2026-12-04', new Date(2026, 11, 3, 20, 0), 'vi', 'test15');
 assert.equal(lateTest15.earliestWorkDate, '2026-12-04');
 assert.equal(lateTest15.isDeadlineTooTight, true);
-assert.equal(lateTest15.suggestedDeadline, '2026-12-05');
-const okTest15 = checkLateAssignment('2026-12-03', '2026-12-05', new Date(2026, 11, 3, 20, 0), 'en', 'test15');
+assert.equal(lateTest15.suggestedDeadline, '2026-12-06');
+const okTest15 = checkLateAssignment('2026-12-03', '2026-12-06', new Date(2026, 11, 3, 20, 0), 'en', 'test15');
 assert.equal(okTest15.isDeadlineTooTight, false);
+
+// Math 10 MCQ + 2 essay format validation against the 4 Workmap math exams
+const mathFormatSpec = parseRequestedFormat(MATH_TEST15_DEFAULT_FORMAT);
+assert.deepEqual(mathFormatSpec, { totalCount: 12, mcqCount: 10, shortAnswerCount: 2 });
+const mathPreset = buildMathWorkmapPracticeTest();
+const mathValidation = validatePracticeTest(mathPreset, mathFormatSpec, MATH_WORKMAP_TRAINING_MATERIAL);
+assert.equal(mathValidation.valid, true, mathValidation.valid ? '' : mathValidation.errors.join('; '));
+
+// Per-teacher account permission checks
+const mathTeacher: TeacherAccountProfile = {
+  id: 't-math', email: 'gv.toan@pct.edu.vn', name: 'Trần Quang Huy', role: 'teacher',
+  subjects: ['Toán'], classes: ['12/22'], isFullAccess: false,
+};
+assert.equal(canTeacherManageSubject(mathTeacher, 'Toán'), true);
+assert.equal(canTeacherManageSubject(mathTeacher, 'Ngữ văn'), false);
+assert.equal(canTeacherManageClass(mathTeacher, '12/22'), true);
+assert.equal(canTeacherManageClass(mathTeacher, '11/13'), false);
+assert.equal(canTeacherEditTask(mathTeacher, { class_id: '12/22', subject_id: 'Toán', teacher_name: 'Lê Văn Phúc' }), true);
+assert.equal(canTeacherEditTask(mathTeacher, { class_id: '12/22', subject_id: 'Ngữ văn', teacher_name: 'Nguyễn Thị Thu Hà' }), false);
+assert.equal(canTeacherEditClassTrack(mathTeacher, '12/22'), false);
 
 // Regression #9: format parser does not double question counts (EN and VI) and rejects ambiguous/conflicting specs.
 assert.deepEqual(parseRequestedFormat('10 questions: 6 MCQs and 4 short answers'), {

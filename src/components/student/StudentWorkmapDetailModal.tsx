@@ -48,10 +48,11 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
 
   const studentClass = resolveStudentClassId(studentProfile.classId);
   const [selectedClass, setSelectedClass] = useState<string>(studentClass || '');
-
-  useEffect(() => {
+  const [prevStudentClass, setPrevStudentClass] = useState<string | null>(studentClass);
+  if (studentClass !== prevStudentClass) {
+    setPrevStudentClass(studentClass);
     if (studentClass) setSelectedClass(studentClass);
-  }, [studentClass]);
+  }
   const [timeRange, setTimeRange] = useState<'1-past' | '7-days' | '14-days' | 'all'>('7-days');
 
   // Compute list of days based on filters
@@ -180,7 +181,7 @@ export const StudentWorkmapDetailModal: React.FC<StudentWorkmapDetailModalProps>
                 <span className="shrink-0">{tr("THỜI GIAN:")}</span>
                 <select
                   value={timeRange}
-                  onChange={(e) => setTimeRange(e.target.value as any)}
+                  onChange={(e) => setTimeRange(e.target.value as '1-past' | '7-days' | '14-days' | 'all')}
                   className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5 text-xs font-extrabold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none w-full sm:w-auto flex-1"
                 >
                   <option value="1-past">{tr("1 ngày qua")}</option>

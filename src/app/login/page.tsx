@@ -39,7 +39,9 @@ function LoginContent() {
   const searchParams = useSearchParams();
 
   // Tab mode: 'login' or 'signup'
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>(() =>
+    searchParams.get('tab') === 'signup' || searchParams.get('mode') === 'signup' ? 'signup' : 'login'
+  );
 
   // Shared form states
   const [email, setEmail] = useState('');
@@ -52,11 +54,7 @@ function LoginContent() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (searchParams.get('tab') === 'signup' || searchParams.get('mode') === 'signup') {
-      setAuthMode('signup');
-    }
-  }, [searchParams]);
+
 
   // Handle Login with Email & Password
   const handleLogin = async (e: React.FormEvent) => {
@@ -122,8 +120,8 @@ function LoginContent() {
         window.location.href = '/teacher';
       }
 
-    } catch (err: any) {
-      setError(err.message || tr('Đăng nhập thất bại. Vui lòng kiểm tra lại Email và Mật khẩu.'));
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || tr('Đăng nhập thất bại. Vui lòng kiểm tra lại Email và Mật khẩu.'));
       setLoading(false);
     }
   };
@@ -215,9 +213,9 @@ function LoginContent() {
         }
       }, 800);
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Sign up error:', err);
-      setError(err.message || tr('Đăng ký thất bại. Email có thể đã tồn tại hoặc không hợp lệ.'));
+      setError((err instanceof Error ? err.message : '') || tr('Đăng ký thất bại. Email có thể đã tồn tại hoặc không hợp lệ.'));
       setLoading(false);
     }
   };

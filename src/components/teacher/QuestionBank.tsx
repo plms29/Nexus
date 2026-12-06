@@ -3,6 +3,7 @@
 import { useTranslate } from '@/lib/i18n';
 import React, { useState, useEffect } from 'react';
 import { useStore } from '@/store/useStore';
+import { canTeacherManageSubject } from '@/lib/teacher-permissions';
 import { 
   fetchQuestionPackages, 
   createQuestionPackage, 
@@ -82,7 +83,7 @@ const mapLevelStringToCode = (val: string): 'l1' | 'l2' | 'l3' | 'l4' => {
 
 export default function QuestionBank() {
   const tr = useTranslate();
-  const { classes, subjects } = useStore();
+  const { classes, subjects, teacherProfile } = useStore();
 
   // State: Packages List
   const [packages, setPackages] = useState<QuestionPackage[]>([]);
@@ -126,17 +127,33 @@ export default function QuestionBank() {
   // State: CSV Upload
   const [isUploadingCsv, setIsUploadingCsv] = useState(false);
 
-  // Initial Load: Fetch packages from Supabase
-  useEffect(() => {
-    loadPackages();
-  }, []);
-
   const loadPackages = async () => {
     setIsLoadingPackages(true);
     const data = await fetchQuestionPackages();
-    setPackages(data);
+    setPackages(
+      teacherProfile
+        ? data.filter(pkg => canTeacherManageSubject(teacherProfile, pkg.subject))
+        : data
+    );
     setIsLoadingPackages(false);
   };
+
+  // Initial Load: Fetch packages from Supabase (filtered by teacher's assigned subjects)
+  useEffect(() => {
+    let active = true;
+    fetchQuestionPackages().then(data => {
+      if (!active) return;
+      setPackages(
+        teacherProfile
+          ? data.filter(pkg => canTeacherManageSubject(teacherProfile, pkg.subject))
+          : data
+      );
+      setIsLoadingPackages(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [teacherProfile]);
 
   // Open a package and fetch its questions from Supabase
   const handleOpenPackage = async (pkg: QuestionPackage) => {
@@ -1070,7 +1087,7 @@ export default function QuestionBank() {
 
                   <div className="space-y-1">
                     <label className="block text-xs font-bold text-slate-700">{tr("Mức độ nhận thức")}</label>
-                    <select value={qLevel} onChange={e => setQLevel(e.target.value as any)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold">
+                    <select value={qLevel} onChange={e => setQLevel(e.target.value as 'l1' | 'l2' | 'l3' | 'l4')} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-bold">
                       <option value="l1">{tr("Nhận biết (Dễ)")}</option>
                       <option value="l2">{tr("Thông hiểu (Trung bình)")}</option>
                       <option value="l3">{tr("Vận dụng (Khó)")}</option>

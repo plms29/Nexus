@@ -1,8 +1,8 @@
 import type { StudentGroupPlan } from './types';
 import { GROUP_MEETING_MINUTES, GROUP_REHEARSAL_MINUTES } from './task-templates';
 
-/** Các cỡ nhóm giáo viên được chọn khi chuyển bài sang làm nhóm */
-export const GROUP_SIZE_OPTIONS = [4, 5, 6];
+/** Các cỡ nhóm giáo viên được chọn khi chuyển bài sang làm nhóm (Cổng 2 - Nhánh 2B: 4–6–8 HS) */
+export const GROUP_SIZE_OPTIONS = [4, 6, 8];
 
 export const GROUP_MEETING_STEP_NAME = 'Họp nhóm phân chia công việc và rà soát';
 export const GROUP_REHEARSAL_STEP_NAME = 'Tập duyệt trình bày sản phẩm cùng nhóm';

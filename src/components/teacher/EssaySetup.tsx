@@ -240,11 +240,11 @@ export default function EssaySetup({
   const [selectedLanguage, setSelectedLanguage] = useState<string>(
     detectLanguageFromSubject(subjectId)
   );
-
-  // Sync language automatically when teacher changes subjectId
-  useEffect(() => {
+  const [prevSubjectId, setPrevSubjectId] = useState(subjectId);
+  if (subjectId !== prevSubjectId) {
+    setPrevSubjectId(subjectId);
     setSelectedLanguage(detectLanguageFromSubject(subjectId));
-  }, [subjectId]);
+  }
 
   const [hasGeneratedOnce, setHasGeneratedOnce] = useState<boolean>(false);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
@@ -256,12 +256,15 @@ export default function EssaySetup({
   // Outline State
   const [outline, setOutline] = useState<OutlineItem[]>(() => getInitialOutline(taskType));
 
-  // Update initial steps & outline when taskType changes
-  useEffect(() => {
+  // Update initial steps & outline when taskType or isGroup changes
+  const templateKey = `${taskType}|${isGroup}`;
+  const [prevTemplateKey, setPrevTemplateKey] = useState(templateKey);
+  if (templateKey !== prevTemplateKey) {
+    setPrevTemplateKey(templateKey);
     setProcessSteps(getInitialSteps(taskType, isGroup, tr));
     setOutline(getInitialOutline(taskType));
     setHasGeneratedOnce(false);
-  }, [taskType, isGroup]);
+  }
   const [newOutlineText, setNewOutlineText] = useState('');
   const [isOutlineApproved, setIsOutlineApproved] = useState<boolean>(true);
 
@@ -326,7 +329,10 @@ export default function EssaySetup({
   // nhờ vậy các bước sinh ra bám sát nội dung thay vì chung chung.
   useEffect(() => {
     if (promptVersion > 0 && title && title.trim()) {
-      handleAnalyzeWithGemini();
+      const timer = window.setTimeout(() => {
+        void handleAnalyzeWithGemini();
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [promptVersion]);
 
@@ -381,7 +387,7 @@ export default function EssaySetup({
               {tr("Tự Động Sinh Thời Gian & Khung Dàn Ý Chi Tiết")}
             </h3>
             <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-              {tr("Đang đọc đề bài")} <strong className="text-blue-900">"{title || tr("Bài tập essay")}"</strong>{tr(", tính toán số phút phù hợp cho từng bước và sinh khung dàn ý...")}
+              {tr("Đang đọc đề bài")} <strong className="text-blue-900">&ldquo;{title || tr("Bài tập essay")}&rdquo;</strong>{tr(", tính toán số phút phù hợp cho từng bước và sinh khung dàn ý...")}
             </p>
           </div>
 

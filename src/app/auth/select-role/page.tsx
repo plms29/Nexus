@@ -3,6 +3,7 @@
 import { useTranslate } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { 
   GraduationCap, UserCheck, BookOpen, Sparkles, 
@@ -14,7 +15,7 @@ import clsx from 'clsx';
 export default function SelectRolePage() {
   const tr = useTranslate();
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [selectedRole, setSelectedRole] = useState<'teacher' | 'student' | null>(null);
@@ -45,7 +46,7 @@ export default function SelectRolePage() {
           else if (dbUser.role === 'admin') router.replace('/admin');
           return;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.error('Fetch user error:', err);
       } finally {
         setLoading(false);
@@ -84,9 +85,9 @@ export default function SelectRolePage() {
         window.location.href = '/student';
       }
 
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to set role:', err);
-      setError(err.message || tr('Có lỗi xảy ra khi lưu vai trò. Vui lòng thử lại!'));
+      setError((err instanceof Error ? err.message : '') || tr('Có lỗi xảy ra khi lưu vai trò. Vui lòng thử lại!'));
       setSubmitting(false);
     }
   };

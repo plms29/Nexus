@@ -35,6 +35,9 @@ import {
   type Test15PracticeTest,
   type Test15Question,
 } from '@/lib/test15';
+import { formatShortDate, getTest15AutoGenWindow } from '@/lib/test15-presets';
+import { format } from 'date-fns';
+import { now } from '@/lib/demo-clock';
 import { TimeReportForm } from './TimeReportForm';
 
 interface StudentTest15ModalProps {
@@ -95,6 +98,8 @@ function elapsedMinutes(startedMs: number, expiresMs: number, nowMs: number) {
   return Math.max(0.01, Math.round(Math.max(0, Math.min(nowMs, expiresMs) - startedMs) / 600) / 100);
 }
 
+const getNowMs = () => Date.now();
+
 export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
   isOpen,
   onClose,
@@ -153,10 +158,11 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
     };
   }, [isOpen, task]);
 
-  useEffect(() => {
-    if (!isOpen || !task) return;
-    let cancelled = false;
-
+  const [renderNowMs, setRenderNowMs] = useState<number>(0);
+  const modalTaskKey = isOpen && task ? `${task.id}|${studentProfile.name || ''}` : '';
+  const [prevModalTaskKey, setPrevModalTaskKey] = useState<string>('');
+  if (modalTaskKey && modalTaskKey !== prevModalTaskKey) {
+    setPrevModalTaskKey(modalTaskKey);
     setLoadingMeta(true);
     setActiveTest(null);
     setActivePracticeTestId(null);
@@ -166,6 +172,12 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
     setIsSubmitted(false);
     setScoreSave('idle');
     setTimeLeft(TEST15_DURATION_SECONDS);
+  }
+
+  useEffect(() => {
+    if (!isOpen || !task) return;
+    let cancelled = false;
+
     attemptStartedAtMs.current = 0;
     attemptExpiresAtMs.current = null;
     submittingRef.current = false;
@@ -182,6 +194,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
         ...histRes.tests,
       ]);
       setMissingSchema(Boolean(cfgRes.missingSchema || histRes.missingSchema));
+      setRenderNowMs(getNowMs());
       setLoadingMeta(false);
     });
 
@@ -196,7 +209,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
     startedMs: number,
     expiresMs: number
   ) => {
-    const remaining = Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
+    const remaining = Math.max(0, Math.ceil((expiresMs - getNowMs()) / 1000));
     const draft = readDraft(test.id);
     const finishedAt = draft?.finishedAt ?? null;
     attemptStartedAtMs.current = startedMs;
@@ -253,7 +266,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
 
       if (data.missingSchema) setMissingSchema(true);
       const duration = data.test.durationSeconds || TEST15_DURATION_SECONDS;
-      const nowMs = Date.now();
+      const nowMs = getNowMs();
       const parsedCreated = data.createdAt ? Date.parse(data.createdAt) : NaN;
       const parsedExpires = data.expiresAt ? Date.parse(data.expiresAt) : NaN;
       const startedMs = Number.isFinite(parsedCreated) ? parsedCreated : nowMs;
@@ -267,6 +280,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
         created_at: data.createdAt ?? data.test.created_at ?? new Date(startedMs).toISOString(),
         expiresAt: data.expiresAt ?? new Date(expiresMs).toISOString(),
       };
+      setRenderNowMs(nowMs);
       setHistory(prev => [generated, ...prev.filter(item => !generated.id || item.id !== generated.id)]);
       startAttempt(generated, data.practiceTestId ?? null, startedMs, expiresMs);
     } catch {
@@ -287,7 +301,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
       const saved = await saveTest15PracticeTest(task.id, studentProfile.name || '', sourceTest);
       if (saved.missingSchema) setMissingSchema(true);
 
-      const nowMs = Date.now();
+      const nowMs = getNowMs();
       const parsedCreated = saved.createdAt ? Date.parse(saved.createdAt) : NaN;
       const startedMs = Number.isFinite(parsedCreated) ? parsedCreated : nowMs;
       const expiresMs = startedMs + duration * 1000;
@@ -305,6 +319,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
         expiresAt: new Date(expiresMs).toISOString(),
       };
 
+      setRenderNowMs(nowMs);
       setHistory(prev => [freshAttempt, ...prev]);
       startAttempt(freshAttempt, saved.id ?? null, startedMs, expiresMs);
     } finally {
@@ -314,7 +329,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
 
   const handleOpenHistoryAttempt = (item: Test15PracticeTest) => {
     const expiryMs = getAttemptExpiryMs(item);
-    if (!item.submitted_at && expiryMs !== null && (expiryMs > Date.now() || readDraft(item.id)?.finishedAt)) {
+    if (!item.submitted_at && expiryMs !== null && (expiryMs > getNowMs() || readDraft(item.id)?.finishedAt)) {
       const duration = item.durationSeconds || TEST15_DURATION_SECONDS;
       const createdMs = item.created_at ? Date.parse(item.created_at) : NaN;
       const startedMs = Number.isFinite(createdMs) ? createdMs : expiryMs - duration * 1000;
@@ -385,7 +400,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
 
   const handleSubmit = () => {
     if (!activeTest || finishedAtRef.current || attemptExpiresAtMs.current === null) return;
-    const nowMs = Date.now();
+    const nowMs = getNowMs();
     const finishedAt = new Date(Math.min(nowMs, attemptExpiresAtMs.current)).toISOString();
     finishedAtRef.current = finishedAt;
     writeDraft(activeTest.id, { answers, finishedAt });
@@ -396,7 +411,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
 
   const handleAnswerChange = (questionId: string, value: string) => {
     if (finishedAtRef.current) return;
-    if (attemptExpiresAtMs.current !== null && Date.now() >= attemptExpiresAtMs.current) {
+    if (attemptExpiresAtMs.current !== null && getNowMs() >= attemptExpiresAtMs.current) {
       setTimeLeft(0);
       void handleSubmit();
       return;
@@ -408,7 +423,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
 
   const onSyncClock = useEffectEvent(() => {
     if (!activeTest || isSubmitted || attemptExpiresAtMs.current === null) return;
-    const remaining = Math.max(0, Math.ceil((attemptExpiresAtMs.current - Date.now()) / 1000));
+    const remaining = Math.max(0, Math.ceil((attemptExpiresAtMs.current - getNowMs()) / 1000));
     setTimeLeft(remaining);
     if (remaining === 0) {
       void handleSubmit();
@@ -434,6 +449,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
   if (!isOpen || !task) return null;
 
   const isBusy = generating || retaking || scoreSave === 'saving';
+  const autoGenWindow = getTest15AutoGenWindow(task.deadline, format(now(), 'yyyy-MM-dd'));
   const questions = activeTest?.questions ?? [];
   const totalQ = questions.length;
   const currentQ = questions[currentIndex];
@@ -556,10 +572,35 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
                       {tr('Ngày kiểm tra:')} <strong className="text-slate-900">{task.deadline}</strong>
                     </div>
                     <div>
+                      {tr('Lịch tự sinh đề ôn (trước 2 ngày):')}{' '}
+                      <strong className="text-blue-700">
+                        {formatShortDate(autoGenWindow.studyDates[0])}, {formatShortDate(autoGenWindow.studyDates[1])}
+                      </strong>
+                    </div>
+                    <div>
                       {tr('Thời gian làm bài:')} <strong className="text-indigo-700">15 {tr('phút')}</strong>
                     </div>
                   </div>
                 </div>
+
+                {autoGenWindow.isInWindow && (
+                  <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3.5 text-xs font-semibold text-indigo-950 flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      <strong>
+                        {tr('Đề ôn tự động trước')} {autoGenWindow.daysBefore} {tr('ngày')} (Đề #{autoGenWindow.slotIndex}):
+                      </strong>{' '}
+                      {tr('Hệ thống đã sẵn sàng sinh đề ôn tập hôm nay bám sát bài giảng và cấu trúc giáo viên cài đặt.')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateTest}
+                      disabled={isBusy}
+                      className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs cursor-pointer disabled:opacity-60"
+                    >
+                      {tr('Mở đề ôn hôm nay')}
+                    </button>
+                  </div>
+                )}
 
                 {config && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -631,7 +672,7 @@ export const StudentTest15Modal: React.FC<StudentTest15ModalProps> = ({
                   <div className="space-y-2">
                     {history.map((item, idx) => {
                       const expiryMs = getAttemptExpiryMs(item);
-                      const canResume = !item.submitted_at && expiryMs !== null && expiryMs > Date.now();
+                      const canResume = !item.submitted_at && expiryMs !== null && expiryMs > renderNowMs;
                       const pendingSave = !item.submitted_at && item.id && !item.id.startsWith('local-') && readDraft(item.id)?.finishedAt;
                       const hasShort = item.questions.some(q => q.type === 'short_answer');
                       return (

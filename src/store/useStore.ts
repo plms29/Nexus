@@ -9,10 +9,11 @@ import { useLanguage } from '../lib/i18n';
 import { MAX_LU_PER_DAY, MINUTES_PER_LU } from '../lib/engine/calculator';
 import { format } from 'date-fns';
 import { now } from '../lib/demo-clock';
-import { fetchTasks, fetchWorkmap, fetchCalibration, persistSchedules, persistTaskReschedule, updateTaskInDb, deleteTaskFromDb } from '../lib/api';
+import { fetchTasks, fetchWorkmap, fetchCalibration, persistSchedules, persistTaskReschedule, persistInterventionPlan, updateTaskInDb, deleteTaskFromDb } from '../lib/api';
 import { DEFAULT_CLASS_ID, normalizeClassId, normalizeClassList, resolveStudentClassId } from '../lib/class-utils';
 import { isClassSubject } from '../lib/november-demo';
 import { checkLateAssignment } from '../lib/engine/late-assignment';
+import type { TeacherAccountProfile } from '../lib/teacher-permissions';
 
 let loadVersion = 0;
 let calibrationVersion = 0;
@@ -52,9 +53,10 @@ interface AppState {
   schemaWarning: boolean;
   refreshCalibration: (classId?: string) => Promise<void>;
   user: User | null;
+  teacherProfile: TeacherAccountProfile | null;
   activeTab: 'workmap' | 'assignments' | 'audit_logs';
-  classes: any[];
-  subjects: any[];
+  classes: string[];
+  subjects: string[];
   studentProfile: StudentProfile;
   quizResults: Record<string, QuizResult>;
 
@@ -73,6 +75,7 @@ interface AppState {
   loadData: (classId?: string) => Promise<void>;
   autoScheduleTask: (plans: Schedule[], startDate: string, questions: QuestionItem[], reason?: string) => Promise<boolean>;
   rescheduleTask: (plans: Schedule[], startDate: string, reason?: string) => ReturnType<typeof persistTaskReschedule>;
+  applyIntervention: (plan: Schedule, note?: string) => Promise<boolean>;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -89,6 +92,7 @@ export const useStore = create<AppState>((set, get) => ({
     if (version === calibrationVersion) set(data);
   },
   user: null,
+  teacherProfile: null,
   activeTab: 'workmap',
   classes: [],
   subjects: [],
@@ -170,25 +174,46 @@ export const useStore = create<AppState>((set, get) => ({
     const { fetchTeacherProfile } = await import('../lib/api');
     const { data: { user } } = await supabase.auth.getUser();
     
-    let loadedClasses = [DEFAULT_CLASS_ID, '10A2', '11B1', '12A5'];
-    let loadedSubjects = ['Ngữ văn', 'Toán', 'Vật lý', 'Hóa học', 'Tin học', 'Tiếng Anh'];
+    let loadedClasses = ['12/22', '11/13', '12/23', '12/24', '12/26', DEFAULT_CLASS_ID, '10A2', '11B1', '12A5'];
+    let loadedSubjects = ['Toán', 'Ngữ văn', 'Tiếng Anh', 'Vật lý', 'Địa lý', 'GDKT&PL', 'Tiếng Pháp', 'Hóa học', 'Tin học'];
+    let resolvedTeacherProfile: TeacherAccountProfile | null = null;
 
     if (user) {
       try {
-        const profile = await fetchTeacherProfile(user.id);
-        if (profile) {
-          if (profile.classes && profile.classes.length > 0) {
-            loadedClasses = normalizeClassList(profile.classes);
-          }
-          if (profile.subjects && profile.subjects.length > 0) loadedSubjects = profile.subjects;
-        }
+        const [profile, userRowRes] = await Promise.all([
+          fetchTeacherProfile(user.id),
+          supabase.from('users').select('role, name').eq('id', user.id).maybeSingle(),
+        ]);
+        const role: 'teacher' | 'admin' =
+          userRowRes.data?.role === 'admin' || user.email?.toLowerCase().includes('admin')
+            ? 'admin'
+            : 'teacher';
+        const profileClasses = profile?.classes?.length ? normalizeClassList(profile.classes) : [];
+        const profileSubjects = profile?.subjects?.length ? profile.subjects : [];
+        if (profileClasses.length > 0) loadedClasses = profileClasses;
+        if (profileSubjects.length > 0) loadedSubjects = profileSubjects;
+
+        const isFullAccess =
+          role === 'admin' ||
+          user.email?.toLowerCase() === 'teacher@school.com' ||
+          profileSubjects.length >= 8;
+
+        resolvedTeacherProfile = {
+          id: user.id,
+          email: user.email || '',
+          name: profile?.name || userRowRes.data?.name || user.user_metadata?.name || user.email || 'Giáo viên',
+          role,
+          subjects: profileSubjects,
+          classes: profileClasses,
+          isFullAccess,
+        };
       } catch (e) {
         console.warn('Teacher profile check skipped:', e);
       }
     }
 
     if (version !== loadVersion) return;
-    set({ classes: loadedClasses, subjects: loadedSubjects });
+    set({ classes: loadedClasses, subjects: loadedSubjects, teacherProfile: resolvedTeacherProfile });
 
     const [tasks, workmap] = await Promise.all([fetchTasks(classId), fetchWorkmap(classId), get().refreshCalibration(classId)]);
     if (version === loadVersion) {
@@ -302,6 +327,19 @@ export const useStore = create<AppState>((set, get) => ({
     set(state => ({
       tasks: [...state.tasks.filter(t => !changed.has(t.id)), ...plans.map(p => p.task)],
       workmap: [...state.workmap.filter(e => !changed.has(e.task_id)), ...plans.flatMap(p => p.entries)],
+    }));
+    return true;
+  },
+
+  applyIntervention: async (plan, note) => {
+    const audit = note?.trim()
+      ? { reason: note.trim(), severity: 'soft' as const, excess_minutes: 0 }
+      : undefined;
+    const saved = await persistInterventionPlan(plan, audit);
+    if (!saved) return false;
+    set(state => ({
+      tasks: state.tasks.map(t => (t.id === plan.task.id ? plan.task : t)),
+      workmap: [...state.workmap.filter(e => e.task_id !== plan.task.id), ...plan.entries],
     }));
     return true;
   },

@@ -61,16 +61,16 @@ export const DatePicker: React.FC<DatePickerProps> = ({
 
   // Month being viewed in popover
   const [currentMonth, setCurrentMonth] = useState<Date>(selectedDate);
-
-  // Sync currentMonth when value changes externally
-  useEffect(() => {
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
     if (value) {
       const parsed = parse(value, 'yyyy-MM-dd', now());
       if (!isNaN(parsed.getTime())) {
         setCurrentMonth(parsed);
       }
     }
-  }, [value]);
+  }
 
   // Close dropdown on click outside
   useEffect(() => {

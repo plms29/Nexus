@@ -56,15 +56,20 @@ export const StudentQuizPlayerModal: React.FC<StudentQuizPlayerModalProps> = ({
   const startedAt = useRef(0);
   const [elapsed, setElapsed] = useState(0);
 
+  const [prevQuizKey, setPrevQuizKey] = useState<string>('');
+  const quizKey = isOpen && task ? task.id : '';
+  if (quizKey && quizKey !== prevQuizKey) {
+    setPrevQuizKey(quizKey);
+    setLoading(true);
+    setIsSubmitted(false);
+    setCurrentIndex(0);
+    setAnswers({});
+    setTimeLeft(15 * 60);
+  }
+
   useEffect(() => {
     let cancelled = false;
     if (isOpen && task) {
-      setLoading(true);
-      setIsSubmitted(false);
-      setCurrentIndex(0);
-      setAnswers({});
-      setTimeLeft(15 * 60);
-
       fetchQuestionsForTask(task.id).then((qData: DbQuestionItem[]) => {
         if (cancelled) return;
         setQuestions(qData.map(q => {

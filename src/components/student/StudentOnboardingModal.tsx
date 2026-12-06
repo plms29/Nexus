@@ -12,15 +12,28 @@ interface StudentOnboardingModalProps {
   onClose: () => void;
 }
 
+function makeAvatarSvg(bg: string, shirt: string, hair: string, skin: string, accent: string, accessory: 'none' | 'glasses' | 'headphones' | 'star' = 'none') {
+  const extra =
+    accessory === 'glasses'
+      ? '<rect x="33" y="42" width="13" height="9" rx="3" fill="none" stroke="#1e293b" stroke-width="2.4"/><rect x="54" y="42" width="13" height="9" rx="3" fill="none" stroke="#1e293b" stroke-width="2.4"/><line x1="46" y1="46" x2="54" y2="46" stroke="#1e293b" stroke-width="2.4"/>'
+      : accessory === 'headphones'
+      ? `<path d="M24 48 C24 24 76 24 76 48" fill="none" stroke="${accent}" stroke-width="5" stroke-linecap="round"/><rect x="19" y="42" width="8" height="16" rx="4" fill="${accent}"/><rect x="73" y="42" width="8" height="16" rx="4" fill="${accent}"/>`
+      : accessory === 'star'
+      ? `<circle cx="76" cy="24" r="7" fill="${accent}"/><path d="M76 19 L77.5 22.5 L81 24 L77.5 25.5 L76 29 L74.5 25.5 L71 24 L74.5 22.5 Z" fill="#ffffff"/>`
+      : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="${bg}"/><circle cx="50" cy="96" r="30" fill="${shirt}"/><path d="M30 44 C30 22 70 22 70 44 L70 52 C70 64 61 72 50 72 C39 72 30 64 30 52 Z" fill="${skin}"/><path d="M27 42 C27 20 73 20 73 42 C67 32 58 29 50 30 C41 29 33 33 27 42 Z" fill="${hair}"/><circle cx="40" cy="47" r="3" fill="#1e293b"/><circle cx="60" cy="47" r="3" fill="#1e293b"/><path d="M43 58 Q50 64 57 58" fill="none" stroke="#9f1239" stroke-width="2.8" stroke-linecap="round"/>${extra}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export const AVATAR_OPTIONS = [
-  { id: 'av1', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Felix&backgroundColor=b6e3f4', label: 'Nam sinh 1' },
-  { id: 'av2', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Aneka&backgroundColor=c0aede', label: 'Nữ sinh 1' },
-  { id: 'av3', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Callie&backgroundColor=ffdfbf', label: 'Năng nổ' },
-  { id: 'av4', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Zack&backgroundColor=d1d4f9', label: 'Sáng tạo' },
-  { id: 'av5', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Sophia&backgroundColor=ffd5dc', label: 'Nữ sinh 2' },
-  { id: 'av6', url: 'https://api.dicebear.com/7.x/fun-emoji/svg?seed=Milo&backgroundColor=c0aede', label: 'Vui vẻ' },
-  { id: 'av7', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Oliver&backgroundColor=b6e3f4', label: 'Nam sinh 2' },
-  { id: 'av8', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=Nala&backgroundColor=ffdfbf', label: 'Công nghệ' },
+  { id: 'av1', url: makeAvatarSvg('#dbeafe', '#2563eb', '#1e293b', '#fde68a', '#3b82f6', 'none'), label: 'Nam sinh 1' },
+  { id: 'av2', url: makeAvatarSvg('#ede9fe', '#7c3aed', '#312e81', '#fed7aa', '#a855f7', 'star'), label: 'Nữ sinh 1' },
+  { id: 'av3', url: makeAvatarSvg('#ffedd5', '#ea580c', '#451a03', '#fde68a', '#f97316', 'headphones'), label: 'Năng nổ' },
+  { id: 'av4', url: makeAvatarSvg('#e0e7ff', '#4f46e5', '#0f172a', '#fed7aa', '#6366f1', 'glasses'), label: 'Sáng tạo' },
+  { id: 'av5', url: makeAvatarSvg('#fce7f3', '#db2777', '#4c0519', '#ffedd5', '#ec4899', 'star'), label: 'Nữ sinh 2' },
+  { id: 'av6', url: makeAvatarSvg('#d1fae5', '#059669', '#064e3b', '#fde68a', '#10b981', 'none'), label: 'Vui vẻ' },
+  { id: 'av7', url: makeAvatarSvg('#cffafe', '#0284c7', '#1e3a8a', '#fed7aa', '#06b6d4', 'glasses'), label: 'Nam sinh 2' },
+  { id: 'av8', url: makeAvatarSvg('#fef3c7', '#d97706', '#1e293b', '#ffedd5', '#f59e0b', 'headphones'), label: 'Công nghệ' },
 ];
 
 const DEFAULT_AVATAR = AVATAR_OPTIONS[0].url;
@@ -44,8 +57,12 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
+  const [prevSyncKey, setPrevSyncKey] = useState<string>('');
+  const syncKey = isOpen
+    ? `${studentProfile.name}|${studentProfile.classId}|${studentProfile.school}|${studentProfile.province}|${studentProfile.avatar}`
+    : '';
+  if (isOpen && syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     setName(studentProfile.name || '');
     setClassId(studentProfile.classId || '');
     setSchool(studentProfile.school || '');
@@ -53,9 +70,12 @@ export const StudentOnboardingModal: React.FC<StudentOnboardingModalProps> = ({
     setAvatar(studentProfile.avatar || DEFAULT_AVATAR);
     setClassError(null);
     setSaveError(null);
-  }, [isOpen, studentProfile]);
+  }
 
-  const activeAvatarUrl = (avatar && avatar.startsWith('http')) ? avatar : DEFAULT_AVATAR;
+  const activeAvatarUrl =
+    avatar && (avatar.startsWith('http') || avatar.startsWith('data:image/'))
+      ? avatar
+      : DEFAULT_AVATAR;
 
   if (!isOpen) return null;
 

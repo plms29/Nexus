@@ -4,35 +4,40 @@ import { useTranslate } from '@/lib/i18n';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useState, useEffect } from 'react';
 import { 
-  Settings2, Database, Save, Printer, Upload, BookOpen, ChevronDown, LogOut
+  Settings2, Database, Save, Printer, Upload, BookOpen, LogOut, Sparkles, ShieldCheck
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import QuizSetup from '@/components/teacher/QuizSetup';
-import EssaySetup from '@/components/teacher/EssaySetup';
 import QuestionBank from '@/components/teacher/QuestionBank';
 import { AssignmentForm } from '@/components/teacher/AssignmentForm';
 import { AssignmentManager } from '@/components/teacher/AssignmentManager';
 import { ClassCalibrationPanel } from '@/components/teacher/ClassCalibrationPanel';
+import { TeacherTestGeneratorModal } from '@/components/teacher/TeacherTestGeneratorModal';
 import { CalibrationWarning } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { fetchQuestionPackages } from '@/lib/api';
+import { canTeacherManageSubject } from '@/lib/teacher-permissions';
+import { supabase } from '@/lib/supabase';
 
 type SidebarTab = 'setup' | 'question-bank' | 'saved-tests';
-type TaskType = 'quiz' | 'essay' | 'chart';
 
 export default function Dashboard() {
   const tr = useTranslate();
   const [activeTab, setActiveTab] = useState<SidebarTab>('setup');
-  const [taskType, setTaskType] = useState<TaskType>('quiz');
   const [pkgCount, setPkgCount] = useState<number | null>(null);
+  const [showQuickGenerator, setShowQuickGenerator] = useState(false);
   const router = useRouter();
-  const { loadData, refreshCalibration } = useStore();
+  const { loadData, refreshCalibration, teacherProfile, subjects, classes } = useStore();
 
   useEffect(() => {
     loadData();
-    fetchQuestionPackages().then(pkgs => setPkgCount(pkgs.length)).catch(() => {});
-  }, [loadData, activeTab]);
+    fetchQuestionPackages().then(pkgs => {
+      const visible = teacherProfile
+        ? pkgs.filter(p => canTeacherManageSubject(teacherProfile, p.subject))
+        : pkgs;
+      setPkgCount(visible.length);
+    }).catch(() => {});
+  }, [loadData, activeTab, teacherProfile]);
 
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void refreshCalibration(); };
@@ -60,10 +65,26 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          {teacherProfile && (
+            <div className="hidden md:flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              <div className="leading-tight">
+                <div className="font-extrabold text-slate-900">{teacherProfile.name}</div>
+                <div className="text-[10px] font-semibold text-slate-500">
+                  {teacherProfile.isFullAccess
+                    ? tr('Toàn quyền điều phối')
+                    : `${tr('Môn')}: ${teacherProfile.subjects.join(', ') || '—'} · ${tr('Lớp')}: ${teacherProfile.classes.join(', ') || '—'}`}
+                </div>
+              </div>
+            </div>
+          )}
           <LanguageToggle />
           <button 
-            onClick={() => router.push('/login')}
-            className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm text-slate-500 hover:text-rose-600 font-medium px-2 sm:px-3 py-2 rounded-xl hover:bg-rose-50 transition-colors"
+            onClick={async () => {
+              await supabase.auth.signOut().catch(() => {});
+              router.push('/login');
+            }}
+            className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm text-slate-500 hover:text-rose-600 font-medium px-2 sm:px-3 py-2 rounded-xl hover:bg-rose-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">{tr("Đăng xuất")}</span>
@@ -112,24 +133,36 @@ export default function Dashboard() {
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 px-2">{tr("XUẤT ĐỀ KIỂM TRA")}</h3>
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 px-2">{tr("TẠO & XUẤT ĐỀ KIỂM TRA")}</h3>
             <div className="space-y-2">
-              <button className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-medium border border-slate-200 shadow-sm transition-colors">
+              <button
+                type="button"
+                onClick={() => setShowQuickGenerator(true)}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl text-sm font-bold shadow-md shadow-indigo-500/30 transition-all cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                {tr("Tạo đề kiểm tra (AI)")}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-sm font-medium border border-slate-200 shadow-sm transition-colors cursor-pointer"
+              >
                 <Printer className="w-4 h-4" />
                 {tr("In đề thi & Lời giải (PDF)")}
-              </button>
-              <button className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-medium shadow-md shadow-indigo-500/30 transition-colors">
-                <Save className="w-4 h-4" />
-                {tr("Lưu Đề Lên Hệ Thống")}
               </button>
             </div>
           </div>
 
           <div>
             <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 px-2">{tr("NHẬP ĐỀ THI CÓ SẴN")}</h3>
-            <button className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 hover:border-slate-400 text-slate-600 rounded-xl text-sm font-medium transition-colors">
+            <button
+              type="button"
+              onClick={() => setActiveTab('question-bank')}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 hover:border-slate-400 text-slate-600 rounded-xl text-sm font-medium transition-colors cursor-pointer"
+            >
               <Upload className="w-4 h-4" />
-              {tr("Chọn file JSON đề thi")}
+              {tr("Mở Ngân hàng câu hỏi")}
             </button>
           </div>
         </aside>
@@ -152,6 +185,15 @@ export default function Dashboard() {
 
         </main>
       </div>
+
+      <TeacherTestGeneratorModal
+        isOpen={showQuickGenerator}
+        onClose={() => setShowQuickGenerator(false)}
+        subjectId={subjects?.[0] || 'Toán'}
+        classId={classes?.[0] || '12/22'}
+        title={`${tr('Đề kiểm tra thử 15 phút')} — ${tr(subjects?.[0] || 'Toán')}`}
+        testDate="2026-12-06"
+      />
     </div>
   );
 }

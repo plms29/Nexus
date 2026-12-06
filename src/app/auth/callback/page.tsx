@@ -52,7 +52,7 @@ export default function AuthCallbackPage() {
       }
     };
 
-    const checkUserRoleAndRedirect = async (user: any) => {
+    const checkUserRoleAndRedirect = async (user: { id: string; user_metadata?: { role?: string } }) => {
       setStatusMessage('Kiểm tra quyền truy cập hệ thống...');
       try {
         const { data, error } = await supabase

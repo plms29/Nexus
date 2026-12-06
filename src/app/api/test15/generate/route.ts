@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI, SchemaType, type Part, type ResponseSchema } from '@google/generative-ai';
 import { translate, type Lang } from '@/lib/i18n/translate';
+import { getSubjectKey } from '@/lib/engine/subject-group';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import {
+  MATH_TEST15_DEFAULT_FORMAT,
+  MATH_TEST15_FOCUS_NOTES,
+  MATH_WORKMAP_TRAINING_MATERIAL,
+  buildPresetPracticeTestForSubject,
+} from '@/lib/test15-presets';
 import {
   TEST15_DURATION_SECONDS,
   TEST15_MAX_QUESTIONS,
@@ -96,8 +103,10 @@ function buildSystemInstruction(params: {
   formatSpec: Test15FormatSpec;
   lang: Lang;
   materialKind: PreparedMaterial['kind'];
+  subject?: string;
 }): string {
-  const { formatSpec, lang, materialKind } = params;
+  const { formatSpec, lang, materialKind, subject } = params;
+  const isMath = getSubjectKey(subject) === 'toan';
 
   const languageRule =
     lang === 'en'
@@ -117,6 +126,11 @@ function buildSystemInstruction(params: {
   }
   if (formatSpec.shortAnswerCount !== null) {
     countRules.push(`- Include EXACTLY ${formatSpec.shortAnswerCount} questions with "type": "short_answer".`);
+  }
+  if (isMath && formatSpec.mcqCount === 10 && formatSpec.shortAnswerCount === 2) {
+    countRules.push(
+      '- For Math (10 MCQs + 2 short_answer): make the 10 MCQs at Bloom Nhận biết & Thông hiểu (5 Nhận biết ~45s each, 5 Thông hiểu ~75s each) and the 2 short_answer questions at Bloom Vận dụng (~150s each), matching the difficulty and topics of the 4 reference Math Workmap exams (Vector trong không gian & Hệ tọa độ Oxyz).'
+    );
   }
 
   return [
@@ -209,6 +223,8 @@ export async function POST(req: Request) {
     let sourceText = '';
     let studentName = '';
     let variantSeed = '';
+    let useMathWorkmapBank = false;
+    let mode: 'student' | 'teacher' = 'student';
     let uploadedFile: File | null = null;
 
     if (contentType.includes('multipart/form-data')) {
@@ -227,6 +243,8 @@ export async function POST(req: Request) {
       sourceText = String(formData.get('sourceText') || '').trim();
       studentName = String(formData.get('studentName') || '').trim();
       variantSeed = String(formData.get('variantSeed') || '').trim();
+      useMathWorkmapBank = String(formData.get('useMathWorkmapBank') || '') === 'true';
+      mode = String(formData.get('mode') || '') === 'teacher' ? 'teacher' : 'student';
       const rawFile = formData.get('file');
       if (rawFile && typeof rawFile === 'object' && 'arrayBuffer' in rawFile) {
         uploadedFile = rawFile as File;
@@ -247,6 +265,8 @@ export async function POST(req: Request) {
       sourceText = String(body.sourceText || '').trim();
       studentName = String(body.studentName || '').trim();
       variantSeed = String(body.variantSeed || '').trim();
+      useMathWorkmapBank = Boolean(body.useMathWorkmapBank);
+      mode = body.mode === 'teacher' ? 'teacher' : 'student';
     }
 
     const metaError = validateMetadataBounds(
@@ -257,20 +277,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: metaError.error }, { status: metaError.status });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: translate('Chưa cấu hình GEMINI_API_KEY trên máy chủ nên chưa thể tạo đề thi thử.', lang) },
-        { status: 503 }
-      );
+    const isMathSubject = getSubjectKey(subject) === 'toan';
+    if (isMathSubject && !desiredFormat) {
+      desiredFormat = MATH_TEST15_DEFAULT_FORMAT;
+    }
+    if (isMathSubject && !focusNotes) {
+      focusNotes = MATH_TEST15_FOCUS_NOTES;
     }
 
     let material: PreparedMaterial | null = null;
     let missingSchema = false;
 
-    // When taskId is provided, always load material, format, and focus from the saved teacher config
-    // so callers cannot override the teacher's settings or substitute arbitrary material.
-    if (taskId) {
+    // When taskId is provided, prefer the saved teacher config, falling back to preset material when demo config wasn't seeded yet.
+    if (taskId && !uploadedFile && !sourceText) {
       if (!isSupabaseConfigured) {
         return NextResponse.json(
           { error: translate('Cơ sở dữ liệu chưa được cấu hình để đọc nội dung bài giảng.', lang) },
@@ -303,28 +322,34 @@ export async function POST(req: Request) {
       }
 
       const config = data as StoredConfigRow | null;
-      if (!config) {
+      if (config) {
+        if (mode !== 'teacher' || !desiredFormat) {
+          desiredFormat = (config.desired_format || desiredFormat || '').trim();
+        }
+        if (mode !== 'teacher' || !focusNotes) {
+          focusNotes = (config.focus_notes || focusNotes || '').trim();
+        }
+
+        if (config.source_type === 'pdf') {
+          const parsed = parseBase64Pdf(config.source_pdf_base64 || '', config.source_filename || 'lecture.pdf', lang);
+          if (!parsed.ok) {
+            return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+          }
+          material = parsed.material;
+        } else {
+          const parsed = parsePastedText(config.source_text || '', lang);
+          if (!parsed.ok) {
+            return NextResponse.json({ error: parsed.error }, { status: parsed.status });
+          }
+          material = parsed.material;
+        }
+      } else if (isMathSubject || useMathWorkmapBank) {
+        material = { kind: 'text', text: MATH_WORKMAP_TRAINING_MATERIAL, filename: '4-de-toan-workmap.tex' };
+      } else if (!buildPresetPracticeTestForSubject(subject, title)) {
         return NextResponse.json(
           { error: translate('Giáo viên chưa đính kèm nội dung bài giảng cho bài kiểm tra 15 phút này.', lang) },
           { status: 404 }
         );
-      }
-
-      desiredFormat = (config.desired_format || '').trim();
-      focusNotes = (config.focus_notes || '').trim();
-
-      if (config.source_type === 'pdf') {
-        const parsed = parseBase64Pdf(config.source_pdf_base64 || '', config.source_filename || 'lecture.pdf', lang);
-        if (!parsed.ok) {
-          return NextResponse.json({ error: parsed.error }, { status: parsed.status });
-        }
-        material = parsed.material;
-      } else {
-        const parsed = parsePastedText(config.source_text || '', lang);
-        if (!parsed.ok) {
-          return NextResponse.json({ error: parsed.error }, { status: parsed.status });
-        }
-        material = parsed.material;
       }
     } else if (uploadedFile && uploadedFile.size > 0) {
       const parsed = await parseUploadedMaterial(uploadedFile, lang);
@@ -338,9 +363,14 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: parsed.error }, { status: parsed.status });
       }
       material = parsed.material;
+    } else if (useMathWorkmapBank || isMathSubject) {
+      material = { kind: 'text', text: MATH_WORKMAP_TRAINING_MATERIAL, filename: '4-de-toan-workmap.tex' };
     }
 
-    if (!material) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    const presetFallback = buildPresetPracticeTestForSubject(subject, title || undefined);
+
+    if (!material && !presetFallback) {
       return NextResponse.json(
         { error: translate('Vui lòng dán nội dung bài giảng hoặc tải lên file PDF/TXT.', lang) },
         { status: 400 }
@@ -349,91 +379,110 @@ export async function POST(req: Request) {
 
     const formatSpec = parseRequestedFormat(desiredFormat);
     const seed = variantSeed.slice(0, 64) || crypto.randomUUID();
-
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: TEST15_GEMINI_MODEL,
-      systemInstruction: buildSystemInstruction({
-        formatSpec,
-        lang,
-        materialKind: material.kind,
-      }),
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: PRACTICE_TEST_SCHEMA,
-        temperature: 0.7,
-      },
-    });
-
-    const deadline = createGeminiDeadline(TEST15_GEMINI_TIMEOUT_MS, req.signal);
     let lastErrors: string[] = [];
     let validatedTest: Test15PracticeTest | null = null;
+    let sourceMode: 'gemini' | 'preset' = 'gemini';
 
-    try {
-      const initialParts = buildDataParts({
-        subject,
-        title,
-        classId,
-        desiredFormat,
-        focusNotes,
-        variantSeed: seed,
-        material,
+    if (apiKey && material) {
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({
+        model: TEST15_GEMINI_MODEL,
+        systemInstruction: buildSystemInstruction({
+          formatSpec,
+          lang,
+          materialKind: material.kind,
+          subject,
+        }),
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: PRACTICE_TEST_SCHEMA,
+          temperature: 0.7,
+        },
       });
 
-      const budgetError = await checkTokenBudget(model, initialParts, lang, deadline);
-      if (budgetError) {
-        return NextResponse.json({ error: budgetError.error }, { status: budgetError.status });
+      const deadline = createGeminiDeadline(TEST15_GEMINI_TIMEOUT_MS, req.signal);
+      try {
+        const initialParts = buildDataParts({
+          subject,
+          title,
+          classId,
+          desiredFormat,
+          focusNotes,
+          variantSeed: seed,
+          material,
+        });
+
+        const budgetError = await checkTokenBudget(model, initialParts, lang, deadline);
+        if (budgetError) {
+          if (!presetFallback) {
+            return NextResponse.json({ error: budgetError.error }, { status: budgetError.status });
+          }
+        } else {
+          const verifiableSourceText = material.kind === 'text' ? material.text : undefined;
+
+          // Initial attempt + at most ONE bounded retry sharing the same request deadline.
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const parts =
+              attempt === 0
+                ? initialParts
+                : buildDataParts({
+                    subject,
+                    title,
+                    classId,
+                    desiredFormat,
+                    focusNotes,
+                    variantSeed: `${seed}-retry`,
+                    material,
+                    repairErrors: lastErrors,
+                  });
+
+            const result = await model.generateContent(parts, deadline.requestOptions());
+
+            let rawText = '';
+            try {
+              rawText = result.response.text();
+            } catch (textErr) {
+              if (attempt === 1) throw textErr;
+              lastErrors = ['Model response was empty or blocked; regenerate cleanly from the lecture text.'];
+              continue;
+            }
+
+            let parsedJson: unknown;
+            try {
+              parsedJson = JSON.parse(rawText);
+            } catch {
+              lastErrors = ['Output was not valid JSON matching the schema.'];
+              continue;
+            }
+
+            const validation = validatePracticeTest(parsedJson, formatSpec, verifiableSourceText);
+            if (validation.valid) {
+              validatedTest = validation.test;
+              break;
+            }
+            lastErrors = validation.errors;
+          }
+        }
+      } catch (geminiErr) {
+        if (!presetFallback) throw geminiErr;
+        console.warn('Gemini test15 generation fell back to grounded preset:', classifyGeminiError(geminiErr, lang).status);
+      } finally {
+        deadline.dispose();
       }
+    }
 
-      const verifiableSourceText = material.kind === 'text' ? material.text : undefined;
-
-      // Initial attempt + at most ONE bounded retry sharing the same request deadline.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const parts =
-          attempt === 0
-            ? initialParts
-            : buildDataParts({
-                subject,
-                title,
-                classId,
-                desiredFormat,
-                focusNotes,
-                variantSeed: `${seed}-retry`,
-                material,
-                repairErrors: lastErrors,
-              });
-
-        const result = await model.generateContent(parts, deadline.requestOptions());
-
-        let rawText = '';
-        try {
-          rawText = result.response.text();
-        } catch (textErr) {
-          if (attempt === 1) throw textErr;
-          lastErrors = ['Model response was empty or blocked; regenerate cleanly from the lecture text.'];
-          continue;
-        }
-
-        let parsedJson: unknown;
-        try {
-          parsedJson = JSON.parse(rawText);
-        } catch {
-          lastErrors = ['Output was not valid JSON matching the schema.'];
-          continue;
-        }
-
-        const validation = validatePracticeTest(parsedJson, formatSpec, verifiableSourceText);
-        if (validation.valid) {
-          validatedTest = validation.test;
-          break;
-        }
-        lastErrors = validation.errors;
-      }
-    } finally {
-      deadline.dispose();
+    if (!validatedTest && presetFallback) {
+      validatedTest = presetFallback;
+      sourceMode = 'preset';
     }
 
     if (!validatedTest) {
+      if (!apiKey) {
+        return NextResponse.json(
+          { error: translate('Chưa cấu hình GEMINI_API_KEY trên máy chủ nên chưa thể tạo đề thi thử.', lang) },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
         {
           error: translate(
@@ -450,7 +499,7 @@ export async function POST(req: Request) {
     let savedToDb = false;
     let createdAt = new Date().toISOString();
 
-    if (taskId && isSupabaseConfigured) {
+    if (taskId && mode !== 'teacher' && isSupabaseConfigured) {
       const { data: inserted, error: insertError } = await supabase
         .from('test15_practice_tests')
         .insert({
@@ -492,6 +541,7 @@ export async function POST(req: Request) {
       expiresAt,
       savedToDb,
       missingSchema,
+      sourceMode,
     });
   } catch (err) {
     const classified = classifyGeminiError(err, lang);

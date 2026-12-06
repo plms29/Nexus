@@ -9,11 +9,13 @@ import { WorkloadFigures, OptionalBadge } from '@/components/WorkloadFigures';
 import { useStore } from '@/store/useStore';
 import { Task } from '@/lib/engine/types';
 import { TEST15_THEORY_MINUTES, MINUTES_PER_LU } from '@/lib/engine/calculator';
-import { taskTheoryMinutes, test15StudyDate, type Schedule } from '@/lib/engine/workload';
+import { taskTheoryMinutes, test15StudyDates, type Schedule } from '@/lib/engine/workload';
 import { normalizeClassId } from '@/lib/class-utils';
 import { isClassSubject } from '@/lib/november-demo';
 import { getTaskTypeLabel } from '@/lib/engine/task-templates';
+import { canTeacherEditTask, canTeacherManageClass } from '@/lib/teacher-permissions';
 import { WorkloadPreviewModal } from './WorkloadPreviewModal';
+import { TeacherTestGeneratorModal } from './TeacherTestGeneratorModal';
 import { AssignmentAttachment } from '../AssignmentAttachment';
 import { 
   fetchQuestionsForTask, 
@@ -47,10 +49,12 @@ import clsx from 'clsx';
 export const AssignmentManager: React.FC = () => {
   const tr = useTranslate();
   const workload = useWorkload();
-  const { tasks, workmap, updateTask, rescheduleTask, deleteTask, classes, subjects } = useStore();
+  const { tasks, workmap, updateTask, rescheduleTask, deleteTask, classes, subjects, teacherProfile } = useStore();
   
   const [filterClass, setFilterClass] = useState<string>('all');
   const [filterSubject, setFilterSubject] = useState<string>('all');
+  const [scopeMode, setScopeMode] = useState<'mine' | 'all'>('mine');
+  const [generatorTask, setGeneratorTask] = useState<Task | null>(null);
 
   // Edit Task Modal State
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -92,8 +96,12 @@ export const AssignmentManager: React.FC = () => {
   const [isAddingNewQuestion, setIsAddingNewQuestion] = useState(false);
   const questionImageInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Filter tasks list
+  const isScopedTeacher = Boolean(teacherProfile && !teacherProfile.isFullAccess);
+
+  // Filter tasks list by teacher account permissions + UI filters
   const filteredTasks = tasks.filter(t => {
+    if (isScopedTeacher && !canTeacherManageClass(teacherProfile, t.class_id)) return false;
+    if (isScopedTeacher && scopeMode === 'mine' && !canTeacherEditTask(teacherProfile, t)) return false;
     if (filterClass !== 'all' && t.class_id !== filterClass) return false;
     if (filterSubject !== 'all' && t.subject_id !== filterSubject) return false;
     return true;
@@ -304,6 +312,31 @@ export const AssignmentManager: React.FC = () => {
 
         {/* Filters */}
         <div className="flex items-center gap-3 flex-wrap">
+          {isScopedTeacher && (
+            <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => setScopeMode('mine')}
+                className={clsx(
+                  'px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all',
+                  scopeMode === 'mine' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                {tr('Môn tôi phụ trách')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeMode('all')}
+                className={clsx(
+                  'px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all',
+                  scopeMode === 'all' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                {tr('Cả lớp (chỉ xem môn khác)')}
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center gap-2 bg-slate-100/80 p-1.5 rounded-2xl border border-slate-200/80">
             <span className="text-xs font-bold text-slate-500 uppercase px-2">{tr("Lớp:")}</span>
             <select 
@@ -350,6 +383,7 @@ export const AssignmentManager: React.FC = () => {
           {filteredTasks.map((task) => {
             const taskEntries = workmap.filter(w => w.task_id === task.id);
             const load = workload.measure(taskEntries.reduce((sum, e) => sum + e.minutes, 0), task);
+            const canEdit = canTeacherEditTask(teacherProfile, task);
 
             return (
               <div 
@@ -401,8 +435,8 @@ export const AssignmentManager: React.FC = () => {
                 </div>
 
                 {/* Teacher Action Buttons */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  {task.demo?.attachment ? <AssignmentAttachment path={task.demo.attachment} title={task.title} /> : task.type === 'quiz' && <button
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  {task.demo?.attachment ? <AssignmentAttachment path={task.demo.attachment} title={task.title} /> : task.type === 'quiz' && canEdit && <button
                     type="button"
                     onClick={() => handleOpenQuestionsModal(task)}
                     className="flex-1 px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-blue-200/60 cursor-pointer"
@@ -411,23 +445,42 @@ export const AssignmentManager: React.FC = () => {
                     <HelpCircle className="w-3.5 h-3.5" /> {tr("Câu hỏi")}
                   </button>}
 
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditModal(task)}
-                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer"
-                    title={tr("Đổi tên & Sửa thông tin bài tập")}
-                  >
-                    <Edit3 className="w-3.5 h-3.5" /> {tr("Sửa")}
-                  </button>
+                  {task.type === 'test15' && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setGeneratorTask(task)}
+                      className="flex-1 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                      title={tr("Tạo đề kiểm tra với AI")}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> {tr("Tạo đề kiểm tra")}
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => setDeletingTaskId(task.id)}
-                    className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-rose-200/60 cursor-pointer"
-                    title={tr("Xóa bài tập này")}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> {tr("Xóa")}
-                  </button>
+                  {canEdit ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(task)}
+                        className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-slate-200 cursor-pointer"
+                        title={tr("Đổi tên & Sửa thông tin bài tập")}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> {tr("Sửa")}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeletingTaskId(task.id)}
+                        className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-extrabold text-xs transition-colors flex items-center justify-center gap-1.5 border border-rose-200/60 cursor-pointer"
+                        title={tr("Xóa bài tập này")}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> {tr("Xóa")}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-bold text-[11px] border border-slate-200">
+                      {tr('Chỉ xem · GV bộ môn khác')}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -510,13 +563,17 @@ export const AssignmentManager: React.FC = () => {
                     value={editDeadline}
                     onChange={setEditDeadline}
                   />
-                  {editingTask?.type === 'test15' && editDeadline && (
-                    <p className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200/80 rounded-xl px-3 py-2">
-                      {tr("Xếp lịch ôn tập vào ngày:")}{' '}
-                      <strong className="font-black text-blue-950">{test15StudyDate(editDeadline)}</strong>{' '}
-                      ({tr("0.50 LU lý thuyết — sẽ mở xem trước Workmap trước khi lưu")})
-                    </p>
-                  )}
+                  {editingTask?.type === 'test15' && editDeadline && (() => {
+                    const [d1, d2] = test15StudyDates(editDeadline);
+                    return (
+                      <p className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200/80 rounded-xl px-3 py-2">
+                        {tr("Tự sinh đề ôn trước 2 ngày:")}{' '}
+                        <strong className="font-black text-blue-950">{d1}</strong> {tr("và")}{' '}
+                        <strong className="font-black text-blue-950">{d2}</strong>{' '}
+                        ({tr("1.00 LU lý thuyết — sẽ mở xem trước Workmap trước khi lưu")})
+                      </p>
+                    );
+                  })()}
                 </div>
 
                 <div className="space-y-1.5">
@@ -791,7 +848,7 @@ export const AssignmentManager: React.FC = () => {
 
                       <div className="space-y-1">
                         <label className="block text-xs font-bold text-slate-700">{tr("Mức độ nhận thức")}</label>
-                        <select value={qLevel} onChange={e => setQLevel(e.target.value as any)} className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
+                        <select value={qLevel} onChange={e => setQLevel(e.target.value as 'l1' | 'l2' | 'l3' | 'l4')} className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
                           <option value="l1">{tr("Nhận biết (Dễ)")}</option>
                           <option value="l2">{tr("Thông hiểu (Trung bình)")}</option>
                           <option value="l3">{tr("Vận dụng (Khó)")}</option>
@@ -955,6 +1012,18 @@ export const AssignmentManager: React.FC = () => {
           mode="edit"
           onClose={() => setPreviewEditTask(null)}
           onConfirm={handleConfirmTest15Reschedule}
+        />
+      )}
+
+      {generatorTask && (
+        <TeacherTestGeneratorModal
+          isOpen={Boolean(generatorTask)}
+          onClose={() => setGeneratorTask(null)}
+          taskId={generatorTask.id}
+          subjectId={generatorTask.subject_id}
+          classId={generatorTask.class_id}
+          title={generatorTask.title}
+          testDate={generatorTask.deadline}
         />
       )}
     </div>

@@ -104,13 +104,18 @@ export async function POST(req: Request) {
         const parsed = JSON.parse(cleanedText);
 
         if (parsed.steps && parsed.outline) {
-          const sanitizedSteps = parsed.steps.map((s: any) => {
-            let m = Math.max(5, parseInt(s.minutes) || 15);
+          const sanitizedSteps: ProcessStep[] = (parsed.steps as Array<{ id?: string; stepName?: string; minutes?: string | number; note?: string }>).map((s, idx) => {
+            let m = Math.max(5, parseInt(String(s.minutes ?? 15), 10) || 15);
             m = Math.min(90, m);
-            return { ...s, stepName: stripMinutesFromName(s.stepName), minutes: m };
+            return {
+              id: s.id || `p${idx + 1}`,
+              stepName: stripMinutesFromName(s.stepName || ''),
+              minutes: m,
+              note: s.note || '',
+            };
           });
 
-          const totalMinutes = sanitizedSteps.reduce((acc: number, s: any) => acc + s.minutes, 0);
+          const totalMinutes = sanitizedSteps.reduce((acc, s) => acc + s.minutes, 0);
           return NextResponse.json({
             success: true,
             steps: sanitizedSteps,
@@ -243,7 +248,7 @@ export async function POST(req: Request) {
         : t('Phân bổ thời gian chuẩn bám sát khung năng lực THPT.')
     });
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error generating essay plan:', error);
     return NextResponse.json(
       { error: 'Failed to generate plan' },

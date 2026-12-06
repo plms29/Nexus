@@ -2,8 +2,18 @@ import { getSubjectKey } from './subject-group';
 
 export const MINUTES_PER_LU = 30;
 export const TEST15_THEORY_MINUTES = 15;
+export const TEST15_DAILY_PRACTICE_MINUTES = 15;
 export const MAX_LU_PER_DAY = 5;
 export const MAX_LU_PER_WEEK = 25;
+/** Cơ chế phân bổ 70/30 theo phân ban của Bộ GD&ĐT */
+export const TRACK_DAILY_CAP_LU = 3.5;
+export const TRACK_WEEKLY_CAP_LU = 17.5;
+export const NON_TRACK_WEEKLY_CAP_LU = 7.5;
+
+/**
+ * Công thức LU_Bloom = T_theory (phút) / 30 (không làm tròn).
+ */
+export const calculateBloomLU = (theoryMinutes: number): number => theoryMinutes / MINUTES_PER_LU;
 
 /**
  * Tính toán Load Unit từ số phút thực tế.
@@ -27,19 +37,35 @@ export const calculateMinutes = (lu: number): number => {
 export type QuestionLevel = 'l1' | 'l2' | 'l3' | 'l4';
 
 /**
- * Định mức giây/câu cho từng mức độ nhận thức, lấy trung bình các khoảng trong tài liệu:
- * L1 nhận biết 15-30s, L2 thông hiểu 45-60s, L3 vận dụng 2-2.5 phút, L4 vận dụng cao 3-5 phút.
- * Giáo viên có thể chỉnh lại trước khi giao bài.
+ * Bảng ma trận nhận thức Bloom theo độ khó ở Việt Nam:
+ * 1. Nhận biết: 30–45 giây/câu (37.5s) -> 1.0 CDC
+ * 2. Thông hiểu: 1 phút – 1 phút 30 giây/câu (75s) -> 1.0 CDC
+ * 3. Vận dụng: 2 phút 30 giây – 3 phút/câu (165s) -> 3.5 CDC
+ * 4. Vận dụng cao: 4 phút – 5 phút/câu (270s) -> 5.0 CDC
  */
+export const BLOOM_SECONDS_PER_LEVEL: Readonly<Record<QuestionLevel, number>> = {
+  l1: 37.5,
+  l2: 75,
+  l3: 165,
+  l4: 270,
+};
+
+export const BLOOM_CDC_WEIGHTS: Readonly<Record<QuestionLevel, number>> = {
+  l1: 1.0,
+  l2: 1.0,
+  l3: 3.5,
+  l4: 5.0,
+};
+
 export const DEFAULT_SECONDS_PER_LEVEL: Record<QuestionLevel, number> = {
-  l1: 22,
-  l2: 52,
-  l3: 135,
-  l4: 240,
+  l1: 37.5,
+  l2: 75,
+  l3: 165,
+  l4: 270,
 };
 
 export const MATH_SECONDS_PER_LEVEL: Readonly<Record<QuestionLevel, number>> = {
-  l1: 37,
+  l1: 37.5,
   l2: 75,
   l3: 165,
   l4: 270,

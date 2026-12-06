@@ -296,7 +296,7 @@ export default function StudentWorkmap() {
             onClick={() => setShowOnboarding(true)}
             className="w-11 h-11 bg-white rounded-2xl p-0.5 flex items-center justify-center shadow-md shadow-slate-200 hover:scale-105 transition-all cursor-pointer border border-slate-200 overflow-hidden shrink-0"
           >
-            {studentProfile.avatar && studentProfile.avatar.startsWith('http') ? (
+            {studentProfile.avatar && (studentProfile.avatar.startsWith('http') || studentProfile.avatar.startsWith('data:image/')) ? (
               <img src={studentProfile.avatar} alt="Avatar" className="w-full h-full object-cover rounded-xl" />
             ) : (
               <span className="text-xl">{studentProfile.avatar || '👨‍🎓'}</span>
@@ -405,15 +405,17 @@ export default function StudentWorkmap() {
         {/* TAB 1: WORKMAP TIMELINE */}
         {activeTab === 'workmap' && (
           <div>
-            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
+            <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="min-w-0">
                 <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-                  <Calendar className="w-7 h-7 text-indigo-600" />
-                  {tr("Lịch Workmap Bài Tập Tự Học Cá Nhân")}
+                  <Calendar className="w-7 h-7 text-indigo-600 shrink-0" />
+                  <span>{tr("Lịch Workmap Bài Tập Tự Học Cá Nhân")}</span>
                 </h2>
-                <p className="text-slate-500 mt-1 text-xs flex items-center gap-2 font-semibold">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
-                  {tr("Bấm vào bài tập để")} <strong>{tr("Làm bài Trắc nghiệm Quiz")}</strong> {tr("hoặc")} <strong>{tr("Xem Khung Dàn Ý (Outline) Bài Luận")}</strong> {tr("do Giáo viên đã duyệt.")}
+                <p className="text-slate-500 mt-1 text-xs flex items-start gap-2 font-semibold leading-relaxed">
+                  <Sparkles className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <span>
+                    {tr("Bấm vào bài tập để")} <strong>{tr("Làm bài Trắc nghiệm Quiz")}</strong> {tr("hoặc")} <strong>{tr("Xem Khung Dàn Ý (Outline) Bài Luận")}</strong> {tr("do Giáo viên đã duyệt.")}
+                  </span>
                 </p>
               </div>
 

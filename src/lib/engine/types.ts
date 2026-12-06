@@ -9,7 +9,7 @@ export interface Task {
   deadline: string; // ISO Date
   isGroup: boolean;
   is_optional?: boolean;
-  questions?: { level: string }[];
+  questions?: { level?: string | null; minutes?: number; estimatedSeconds?: number }[];
   topic?: string;
   learning_objectives?: string;
   outline?: { id: string; text: string }[];
@@ -19,13 +19,21 @@ export interface Task {
   teacher_name?: string | null;
   /** Dữ liệu của kịch bản Workmap lớp 12/22. */
   demo?: {
+    milestone?: number;
+    phase?: 1 | 2;
     assignedOn: string;
     teacherMinutes: number;
+    theoreticalCDC?: number;
+    bloomBreakdown?: Partial<Record<'l1' | 'l2' | 'l3' | 'l4', number>>;
     reportKey?: string;
     attachment?: string;
     optionalStudy?: boolean;
+    lockWorkmapDate?: string;
+    protectWindow?: string;
     conflict?: string;
     solution?: string;
+    aiSummary?: string;
+    aiSampleQuestions?: { q: string; options?: string[]; answer?: string }[];
   };
   /** Danh sách nhóm khi bài được giao theo hình thức làm nhóm */
   student_groups?: StudentGroupPlan | null;

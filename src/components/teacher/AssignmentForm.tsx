@@ -6,7 +6,7 @@ import { TaskType, Task } from '@/lib/engine/types';
 import { useWorkload } from '@/store/useWorkload';
 import { checkLateAssignment } from '@/lib/engine/late-assignment';
 import { isClassSubject } from '@/lib/november-demo';
-import { scheduleSteps, test15StudyDate, type Schedule } from '@/lib/engine/workload';
+import { scheduleSteps, test15StudyDates, type Schedule } from '@/lib/engine/workload';
 import { WorkloadFigures } from '@/components/WorkloadFigures';
 import { WorkmapCalendar } from './WorkmapCalendar';
 import { WorkloadPreviewModal } from './WorkloadPreviewModal';
@@ -157,61 +157,81 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
     });
   }, []);
 
-  // Sync selected package questions
-  useEffect(() => {
+  const [prevPackageId, setPrevPackageId] = useState<string>(selectedPackageId);
+  if (selectedPackageId !== prevPackageId) {
+    setPrevPackageId(selectedPackageId);
     if (selectedPackageId) {
       setIsLoadingPkgQuestions(true);
-      fetchQuestionsForPackage(selectedPackageId).then(qList => {
-        setSelectedPackageQuestions(qList);
-        setIsLoadingPkgQuestions(false);
-        // Gói mới thì tính lại thời gian từ ma trận độ khó
-        setMinutesManuallySet(false);
-      });
     }
+  }
+
+  // Sync selected package questions
+  useEffect(() => {
+    if (!selectedPackageId) return;
+    let active = true;
+    fetchQuestionsForPackage(selectedPackageId).then(qList => {
+      if (!active) return;
+      setSelectedPackageQuestions(qList);
+      setIsLoadingPkgQuestions(false);
+      // Gói mới thì tính lại thời gian từ ma trận độ khó
+      setMinutesManuallySet(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [selectedPackageId]);
 
   // Thời gian làm quiz suy từ ma trận độ khó L1-L4, trừ khi giáo viên tự nhập số phút
-  useEffect(() => {
-    if (type !== 'quiz' || minutesManuallySet) return;
-    if (quizDuration.totalQuestions === 0) return;
-    setMinutes(quizDuration.totalMinutes);
-  }, [type, quizDuration, minutesManuallySet]);
+  const quizDurationKey = `${type}|${minutesManuallySet}|${quizDuration.totalQuestions}|${quizDuration.totalMinutes}`;
+  const [prevQuizDurationKey, setPrevQuizDurationKey] = useState(quizDurationKey);
+  if (quizDurationKey !== prevQuizDurationKey) {
+    setPrevQuizDurationKey(quizDurationKey);
+    if (type === 'quiz' && !minutesManuallySet && quizDuration.totalQuestions > 0) {
+      setMinutes(quizDuration.totalMinutes);
+    }
+  }
 
   // Đổi sang dạng nguyên khối không phải trắc nghiệm (ví dụ Tự luận) thì bỏ số phút
   // suy từ ma trận độ khó của gói câu hỏi, vì nó không còn ý nghĩa cho dạng bài này.
-  useEffect(() => {
-    if (type === 'quiz' || isDecomposableType(type)) return;
-    if (type === 'test15') {
-      setMinutes(TEST15_THEORY_MINUTES);
-      setIsGroup(false);
-      return;
+  const [prevTaskType, setPrevTaskType] = useState<TaskType>(type);
+  if (type !== prevTaskType) {
+    setPrevTaskType(type);
+    if (type !== 'quiz' && !isDecomposableType(type)) {
+      if (type === 'test15') {
+        setMinutes(TEST15_THEORY_MINUTES);
+        setIsGroup(false);
+      } else {
+        setMinutes(m => (m >= 15 ? m : 30));
+      }
     }
-    setMinutes(m => (m >= 15 ? m : 30));
-  }, [type]);
+  }
 
   // Load draft from sessionStorage on mount
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.title) setTitle(parsed.title);
-        if (parsed.type) setType(parsed.type);
-        if (parsed.classId) {
-          setClassId(parsed.classId);
-          hasChosenClass.current = true;
+    const timer = window.setTimeout(() => {
+      try {
+        const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.title) setTitle(parsed.title);
+          if (parsed.type) setType(parsed.type);
+          if (parsed.classId) {
+            setClassId(parsed.classId);
+            hasChosenClass.current = true;
+          }
+          if (parsed.subjectId) setSubjectId(parsed.subjectId);
+          if (typeof parsed.isGroup === 'boolean') setIsGroup(parsed.isGroup);
+          if (parsed.startDate) setStartDate(parsed.startDate);
+          if (parsed.deadline) setDeadline(parsed.deadline);
+          if (parsed.minutes) setMinutes(parsed.minutes);
+          if (parsed.step) setStep(parsed.step);
+          if (parsed.selectedPackageId) setSelectedPackageId(parsed.selectedPackageId);
         }
-        if (parsed.subjectId) setSubjectId(parsed.subjectId);
-        if (typeof parsed.isGroup === 'boolean') setIsGroup(parsed.isGroup);
-        if (parsed.startDate) setStartDate(parsed.startDate);
-        if (parsed.deadline) setDeadline(parsed.deadline);
-        if (parsed.minutes) setMinutes(parsed.minutes);
-        if (parsed.step) setStep(parsed.step);
-        if (parsed.selectedPackageId) setSelectedPackageId(parsed.selectedPackageId);
+      } catch (e) {
+        console.error('Failed to load draft:', e);
       }
-    } catch (e) {
-      console.error('Failed to load draft:', e);
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Auto-save draft to sessionStorage on state change
@@ -229,16 +249,20 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   }, [step, title, type, classId, subjectId, isGroup, startDate, deadline, minutes, selectedPackageId, submittedTaskTitle]);
 
   // Sync deadline with selectedDate when user clicks on calendar
-  useEffect(() => {
+  const [prevSelectedDate, setPrevSelectedDate] = useState(selectedDate);
+  if (selectedDate !== prevSelectedDate) {
+    setPrevSelectedDate(selectedDate);
     if (selectedDate) setDeadline(selectedDate);
-  }, [selectedDate]);
+  }
 
   useEffect(() => {
     // Danh sách lớp tải về sau lần render đầu, nên mặc định chọn lớp đầu tiên giáo viên phụ trách
     if (availableClasses.length > 0 && (!hasChosenClass.current || !classes?.includes(classId))) {
-      setClassId(normalizeClassId(availableClasses[0]) || DEFAULT_CLASS_ID);
+      const nextClass = normalizeClassId(availableClasses[0]) || DEFAULT_CLASS_ID;
+      const timer = window.setTimeout(() => setClassId(nextClass), 0);
+      return () => window.clearTimeout(timer);
     }
-  }, [classes, subjects]);
+  }, [classes, subjects, availableClasses, classId]);
 
   // Tải nền của lớp theo từng ngày, để không xếp bài mới vào ngày đã kín
   const existingMinutesByDate = useMemo(
@@ -263,12 +287,16 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
   };
 
   // Đổi ngày giao / hạn nộp thì xếp lại lịch các bước cho khớp khoảng thời gian mới
-  useEffect(() => {
-    if (!isDecomposable || !breakdown?.length) return;
-    const replanned = planBreakdown(breakdown, hasManualStepDates);
-    const changed = replanned.some((s, i) => s.date !== breakdown[i].date);
-    if (changed) setBreakdown(replanned);
-  }, [startDate, deadline]);
+  const dateWindowKey = `${startDate}|${deadline}`;
+  const [prevDateWindowKey, setPrevDateWindowKey] = useState(dateWindowKey);
+  if (dateWindowKey !== prevDateWindowKey) {
+    setPrevDateWindowKey(dateWindowKey);
+    if (isDecomposable && breakdown?.length) {
+      const replanned = planBreakdown(breakdown, hasManualStepDates);
+      const changed = replanned.some((s, i) => s.date !== breakdown[i].date);
+      if (changed) setBreakdown(replanned);
+    }
+  }
 
   const resetForm = () => {
     setTitle('');
@@ -514,7 +542,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
             <div>
               <h2 className="text-lg font-black text-emerald-950">{tr("Giao Bài Tập Thành Công!")}</h2>
               <p className="text-xs font-semibold text-emerald-700">
-                {tr("Bài tập")} <strong className="font-extrabold text-emerald-900">"{submittedTaskTitle}"</strong> {tr("đã được lưu và xếp lịch thành công.")}
+                {tr("Bài tập")} <strong className="font-extrabold text-emerald-900">&ldquo;{submittedTaskTitle}&rdquo;</strong> {tr("đã được lưu và xếp lịch thành công.")}
               </p>
             </div>
           </div>
@@ -540,7 +568,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                 {tr("Đã xếp lịch bài kiểm tra, nhưng chưa lưu được tài liệu bài giảng!")}
               </h2>
               <p className="text-xs font-semibold text-amber-900 leading-relaxed">
-                {tr("Bài tập")} <strong className="font-extrabold">"{test15PendingAttach.taskTitle}"</strong>{' '}
+                {tr("Bài tập")} <strong className="font-extrabold">&ldquo;{test15PendingAttach.taskTitle}&rdquo;</strong>{' '}
                 {tr("đã được lưu trên Workmap (0.50 LU lý thuyết). Bản nháp bài giảng của thầy/cô vẫn được giữ nguyên — hãy chỉnh sửa nếu cần rồi bấm thử lại để đính kèm vào đúng bài này mà không cộng thêm LU.")}
               </p>
               <p className="text-xs font-bold text-rose-700 pt-1">
@@ -553,6 +581,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
 
           <Test15Setup
             subjectId={subjectId}
+            classId={classId}
             title={test15PendingAttach.taskTitle}
             testDate={test15PendingAttach.testDate}
             value={test15Draft}
@@ -560,7 +589,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
               setTest15Draft(next);
               setTest15Error(null);
             }}
-            load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)}
+            load={workload.measure(TEST15_THEORY_MINUTES * 2, pendingTask)}
             validationError={test15Error}
           />
 
@@ -743,15 +772,20 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                   />
                 </div>
 
-                {type === 'test15' && (
-                  <div className="rounded-2xl bg-blue-50/80 border border-blue-200/80 p-3.5 text-xs font-semibold text-blue-900 space-y-1">
-                    <p>
-                      {tr("Bài kiểm tra 15 phút tính cố định 15 phút (0.50 LU lý thuyết) và tự động xếp vào ngày trước ngày kiểm tra:")}{' '}
-                      <strong className="font-black text-blue-950">{test15StudyDate(deadline)}</strong>.
-                    </p>
-                    <WorkloadFigures load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)} />
-                  </div>
-                )}
+                {type === 'test15' && (() => {
+                  const [d1, d2] = test15StudyDates(deadline);
+                  return (
+                    <div className="rounded-2xl bg-blue-50/80 border border-blue-200/80 p-3.5 text-xs font-semibold text-blue-900 space-y-1">
+                      <p>
+                        {tr("Bài kiểm tra 15 phút tự động đặt lịch ôn và sinh 1 đề ôn thử mỗi ngày trước ngày kiểm tra 2 ngày:")}{' '}
+                        <strong className="font-black text-blue-950">{d1}</strong> {tr("và")}{' '}
+                        <strong className="font-black text-blue-950">{d2}</strong>{' '}
+                        ({tr("tổng 30 phút = 1.00 LU lý thuyết")}).
+                      </p>
+                      <WorkloadFigures load={workload.measure(TEST15_THEORY_MINUTES * 2, pendingTask)} />
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -796,6 +830,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                 {type === 'test15' && (
                   <Test15Setup
                     subjectId={subjectId}
+                    classId={classId}
                     title={title}
                     testDate={deadline}
                     value={test15Draft}
@@ -803,7 +838,7 @@ export const AssignmentForm: React.FC<AssignmentFormProps> = ({ onNavigateToQues
                       setTest15Draft(next);
                       setTest15Error(null);
                     }}
-                    load={workload.measure(TEST15_THEORY_MINUTES, pendingTask)}
+                    load={workload.measure(TEST15_THEORY_MINUTES * 2, pendingTask)}
                     validationError={test15Error}
                   />
                 )}

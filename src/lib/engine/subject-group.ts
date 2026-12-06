@@ -20,9 +20,11 @@ export const getSubjectKey = (subject?: string | null): string => {
     case 'ly': case 'li': case 'vat li': case 'physics': return 'vat ly';
     case 'hoa': case 'chemistry': return 'hoa hoc';
     case 'anh': case 'anh van': case 'english': return 'tieng anh';
+    case 'phap': case 'french': return 'tieng phap';
     case 'van': case 'van hoc': case 'literature': return 'ngu van';
     case 'su': return 'lich su';
     case 'dia': case 'dia li': return 'dia ly';
+    case 'gdkt&pl': case 'gdkt & pl': case 'gdktpl': case 'gdkt pl': case 'giao duc kinh te va phap luat': return 'gdktpl';
     case 'sinh': case 'biology': return 'sinh hoc';
     case 'tin': return 'tin hoc';
     default: return name;
@@ -35,6 +37,7 @@ const NATURAL_KEYWORDS = ['toan', 'ly', 'vat ly', 'hoa', 'sinh', 'tin', 'cong ng
 // Từ khóa nhận diện môn thuộc ban xã hội (Văn, Sử, Địa, Ngoại ngữ, GDKT&PL)
 const SOCIAL_KEYWORDS = [
   'van', 'ngu van', 'su', 'lich su', 'dia', 'anh', 'tieng anh', 'english',
+  'phap', 'tieng phap', 'french',
   'ktpl', 'gdkt', 'gdcd', 'kinh te', 'phap luat', 'giao duc cong dan', 'ngoai ngu',
 ];
 

@@ -15,6 +15,9 @@ import type { Task } from '@/lib/engine/types';
 import { CalibrationWarning, OptionalBadge, WorkloadFigures } from '../WorkloadFigures';
 import { OverloadSolutions } from './OverloadSolutions';
 import { CDCDetails } from './CDCDetails';
+import { CDCGatesOverview } from './CDCGatesOverview';
+import { AIGateExplanationBanner } from './AIGateExplanationBanner';
+import { canTeacherEditTask } from '@/lib/teacher-permissions';
 
 interface Props {
   task: Task;
@@ -28,7 +31,7 @@ interface Props {
 export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', onClose, onConfirm }: Props) {
   const tr = useTranslate();
   const lang = useLanguage(s => s.lang);
-  const { tasks, workmap, schemaWarning } = useStore();
+  const { tasks, workmap, schemaWarning, teacherProfile } = useStore();
   const workload = useWorkload();
   const [changes, setChanges] = useState<Record<string, Schedule>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -59,7 +62,8 @@ export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', 
   const needsReason = review.requiresOverride || late.isDeadlineTooTight;
   const hasLevels = (t: Task) => t.type !== 'quiz' || Array.isArray(t.questions);
   const missingLevels = review.ranked.some(r => !hasLevels(r.task));
-  const editable = review.ranked.filter(r => hasLevels(r.task) && (!schemaWarning || r.task.id === task.id));
+  const canAdjustTask = (t: Task) => t.id === task.id || canTeacherEditTask(teacherProfile, t);
+  const editable = review.ranked.filter(r => hasLevels(r.task) && (!schemaWarning || r.task.id === task.id) && canAdjustTask(r.task));
   const chosen = chooseIntervention(editable, selectedId, changes);
   const target = chosen?.task;
   const targetEntries = target ? review.entries.filter(e => e.task_id === target.id).sort((a, b) => a.date.localeCompare(b.date)) : [];
@@ -144,20 +148,46 @@ export function WorkloadPreviewModal({ task, steps, startDate, mode = 'create', 
       </section>
       {review.requiresOverride && <section className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
         <h3 className="font-bold">{tr('Can thiệp quá tải')}</h3>
-        <p className="text-sm">{tr('Quá tải · Ưu tiên bài có CDC thực tế thấp nhất')}</p>
-        {!missingLevels && review.rankingsByWeek.map(group => <div key={group.week}>
+        <p className="text-sm">{tr('Quá tải · AI giải thích chỉ số CDC & năng lực lớp trước khi đề xuất phương án theo 4 Cổng')}</p>
+        {chosen && (
+          <AIGateExplanationBanner
+            classId={chosen.task.class_id}
+            subjectId={chosen.task.subject_id}
+            taskTitle={chosen.task.title}
+            kClass={chosen.task.kClass ?? 1}
+            kTrack={chosen.task.kTrack ?? 1}
+            effectiveCDC={chosen.effectiveCDC}
+            gate={chosen.gate}
+          />
+        )}
+        <CDCGatesOverview compact activeGates={review.ranked.map(r => r.gate.gate)} />
+        {review.gate4Collisions.length > 0 && (
+          <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900 space-y-1">
+            <p>🚨 {tr('Phát hiện ≥ 2 bài Cổng 4 (> 4.5 CDC) trùng ngày — Báo đồng thời tới các giáo viên liên quan và GVCN:')}</p>
+            <ul className="list-disc pl-5 font-semibold">
+              {review.gate4Collisions.map(col => (
+                <li key={col.date}>
+                  {col.date}: {col.tasks.map(t => `${tr(t.subject_id)} (${tr(t.title)})`).join(' · ')} — {tr('Ưu tiên lịch cố định hoặc bài đăng ký trước; lưu nhật ký nếu buộc giữ cả hai.')}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {review.rankingsByWeek.map(group => <div key={group.week}>
           <h4 className="text-sm font-semibold">{tr('Tuần bắt đầu')} {group.week}</h4>
-          <ol className="list-decimal space-y-2 pl-6">{group.tasks.map(({ task: t, effectiveCDC, theoreticalCDC }) =>
+          <ol className="list-decimal space-y-2 pl-6">{group.tasks.map(({ task: t, effectiveCDC, theoreticalCDC, gate }) =>
             <li key={t.id}>
               <button type="button" aria-pressed={target?.id === t.id} disabled={!editable.some(item => item.task.id === t.id)}
                 onClick={() => setSelectedId(t.id)} className="min-h-11 text-left font-bold text-blue-800 underline disabled:text-slate-600">
                 {tr(t.title)} · {tr(t.subject_id)}
               </button>
-              <CDCDetails task={t} theory={theoreticalCDC} effective={effectiveCDC}
+              <CDCDetails task={t} theory={theoreticalCDC} effective={effectiveCDC} gate={gate}
                 load={workload.measure(review.entries.filter(e => e.task_id === t.id).reduce((sum, e) => sum + e.minutes, 0), t)} />
             </li>)}</ol>
         </div>)}
-        {missingLevels && <p role="status">{tr('Chưa tải được mức độ câu hỏi để xếp hạng CDC.')}</p>}
+        {missingLevels && <p role="status" className="rounded-lg bg-white/70 p-2 text-sm">
+          {tr('Một số bài trắc nghiệm chưa tải được mức độ câu hỏi nên chưa thể đề xuất cho riêng các bài đó.')}
+        </p>}
         {target && <fieldset disabled={saving} className="space-y-3">
           <label className="block font-semibold">{tr('Chọn bài để điều chỉnh')}
             <select ref={solutionPicker} value={target.id} onChange={e => setSelectedId(e.target.value)} className="ml-2 max-w-full rounded border bg-white p-1">

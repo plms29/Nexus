@@ -32,6 +32,7 @@ interface ReportedTask {
   title: string;
   subject: string;
   theoryMinutes: number;
+  reportedOn?: string;
   reports: { minutes: number }[];
 }
 
@@ -62,15 +63,24 @@ function classStatistics(classId: string, reports: TimeReport[], tasks: Task[], 
     const first = rows[0];
     grouped.set(key, {
       key, title: first.task_title || key, subject: first.subject_id,
-      theoryMinutes: Number(first.theory_minutes), reports: rows.map(row => ({ minutes: Number(row.actual_minutes) })),
+      theoryMinutes: Number(first.theory_minutes),
+      reportedOn: first.reported_on ?? first.created_at?.slice(0, 10) ?? undefined,
+      reports: rows.map(row => ({ minutes: Number(row.actual_minutes) })),
     });
   }
   for (const task of tasks) {
     if (normalizeClassId(task.class_id) !== classId || grouped.has(task.id)) continue;
     const theoryMinutes = taskTheoryMinutes(task, workmap);
-    grouped.set(task.id, { key: task.id, title: task.title, subject: task.subject_id, theoryMinutes, reports: [] });
+    grouped.set(task.id, {
+      key: task.id, title: task.title, subject: task.subject_id, theoryMinutes,
+      reportedOn: task.deadline,
+      reports: [],
+    });
   }
-  return computeKClass([...grouped.values()]);
+  const ordered = [...grouped.values()].sort((a, b) =>
+    (a.reportedOn ?? '9999-12-31').localeCompare(b.reportedOn ?? '9999-12-31') || a.key.localeCompare(b.key)
+  );
+  return computeKClass(ordered);
 }
 
 type LoadTask = Pick<Task, 'class_id' | 'subject_id' | 'is_optional' | 'demo'>;
@@ -116,32 +126,57 @@ export function buildWorkload(reports: TimeReport[], settings: ClassTrackSetting
 
 export type Workload = ReturnType<typeof buildWorkload>;
 
-/** A 15-minute test counts 0.5 theoretical LU placed on the day before the test date. */
-export function test15StudyDate(testDate: string): string {
+/**
+ * Bài kiểm tra 15 phút tự động đặt lịch ôn trước 2 ngày trên Workmap
+ * (VD: kiểm tra ngày 06/12 -> tự sinh 1 đề ôn thử vào ngày 04/12 và 05/12).
+ */
+export function test15StudyDates(testDate: string): [string, string] {
   try {
-    return format(addDays(parseISO(testDate), -1), 'yyyy-MM-dd');
+    const parsed = parseISO(testDate);
+    return [
+      format(addDays(parsed, -2), 'yyyy-MM-dd'),
+      format(addDays(parsed, -1), 'yyyy-MM-dd'),
+    ];
   } catch {
-    return testDate;
+    return [testDate, testDate];
   }
+}
+
+/** Ngày ôn tập sát ngày kiểm tra nhất (trước ngày kiểm tra 1 ngày). */
+export function test15StudyDate(testDate: string): string {
+  return test15StudyDates(testDate)[1];
 }
 
 /** Schedule using effective capacity, then attach dates to the original theoretical minutes. */
 export function scheduleSteps(task: Task, steps: SchedulableStep[], start: string, deadline: string,
   existingMinutesByDate: Record<string, number>, workload: Workload): Schedule {
   if (task.type === 'test15') {
-    const studyDate = test15StudyDate(deadline);
+    const [dayMinus2, dayMinus1] = test15StudyDates(deadline);
     const label = steps[0]?.name || task.title;
-    const minutes = task.demo ? steps[0]?.min ?? TEST15_THEORY_MINUTES : TEST15_THEORY_MINUTES;
+    const perDayMinutes = task.demo
+      ? Math.max(5, Math.round(((steps[0]?.min ?? TEST15_THEORY_MINUTES * 2) / 2) * 10) / 10)
+      : TEST15_THEORY_MINUTES;
+    const subject_group = getSubjectGroup(task.subject_id);
     return {
       task,
-      entries: [{
-        task_id: task.id,
-        date: studyDate,
-        step_name: label,
-        subject_group: getSubjectGroup(task.subject_id),
-        minutes,
-        lu: minutes / MINUTES_PER_LU,
-      }],
+      entries: [
+        {
+          task_id: task.id,
+          date: dayMinus2,
+          step_name: `${label} · Ôn tự động trước 2 ngày (Đề ôn #1)`,
+          subject_group,
+          minutes: perDayMinutes,
+          lu: perDayMinutes / MINUTES_PER_LU,
+        },
+        {
+          task_id: task.id,
+          date: dayMinus1,
+          step_name: `${label} · Ôn tự động trước 1 ngày (Đề ôn #2)`,
+          subject_group,
+          minutes: perDayMinutes,
+          lu: perDayMinutes / MINUTES_PER_LU,
+        },
+      ],
     };
   }
   const dates = planStepDates(steps.map(s => ({ ...s, min: workload.measure(s.min, task).minutes })),
@@ -176,7 +211,15 @@ export function reviewSchedules(tasks: Task[], workmap: WorkmapEntry[], workload
     const ids = new Set(contributing.filter(e => weekOf(e.date) === week).map(e => e.task_id));
     return { week, tasks: ranked.filter(r => ids.has(r.task.id)) };
   });
-  return { ...totals, overloadedDates, requiresOverride: problemWeeks.size > 0, ranked, rankingsByWeek, entries, byId };
+
+  // Cổng 4: phát hiện ≥ 2 bài Cổng 4 trùng ngày để báo đồng thời GV liên quan & GVCN
+  const gate4Ids = new Set(ranked.filter(r => r.gate.gate === 4).map(r => r.task.id));
+  const gate4Collisions = [...dates].sort().map(date => {
+    const taskIds = [...new Set(entries.filter(e => e.date === date && gate4Ids.has(e.task_id)).map(e => e.task_id))];
+    return { date, tasks: taskIds.map(id => byId.get(id)!).filter(Boolean) };
+  }).filter(item => item.tasks.length >= 2);
+
+  return { ...totals, overloadedDates, requiresOverride: problemWeeks.size > 0, ranked, rankingsByWeek, gate4Collisions, entries, byId };
 }
 
 export function chooseIntervention<T extends { task: { id: string } }>(

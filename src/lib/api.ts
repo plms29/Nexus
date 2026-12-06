@@ -54,7 +54,7 @@ export interface QuestionPackage {
 export async function fetchTeacherProfile(userId: string) {
   const { data, error } = await supabase
     .from('teacher_profiles')
-    .select('classes, subjects')
+    .select('id, name, subject_group, classes, subjects')
     .eq('id', userId)
     .single();
     
@@ -188,11 +188,11 @@ export async function fetchTasks(classId?: string) {
   }
   const data = rows ?? [];
   
-  return data.map((d: any) => ({
+  return (data as Record<string, unknown>[]).map((d) => ({
     id: d.id,
     title: d.title,
     type: d.type,
-    class_id: normalizeClassId(d.class_id),
+    class_id: normalizeClassId(String(d.class_id ?? '')),
     subject_id: d.subject_id,
     deadline: d.deadline,
     isGroup: d.is_group,
@@ -206,7 +206,7 @@ export async function fetchTasks(classId?: string) {
     teacher_name: d.teacher_name ?? null,
     demo: d.demo ?? undefined,
     student_groups: d.student_groups ?? null,
-  })) as Task[];
+  })) as unknown as Task[];
 }
 
 export async function fetchWorkmap(classId?: string) {
@@ -219,7 +219,7 @@ export async function fetchWorkmap(classId?: string) {
 
     const { data, error } = await query;
     if (!error && data) {
-      return data.map((d: any) => ({
+      return (data as Record<string, unknown>[]).map((d) => ({
         date: d.date,
         subject_group: d.subject_group,
         minutes: Number(d.minutes),
@@ -237,7 +237,7 @@ export async function fetchWorkmap(classId?: string) {
     return [];
   }
 
-  return data.map((d: any) => ({
+  return (data as Record<string, unknown>[]).map((d) => ({
     date: d.date,
     subject_group: d.subject_group,
     minutes: Number(d.minutes),
@@ -250,7 +250,7 @@ export async function fetchWorkmap(classId?: string) {
 export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
   const normalizedClassId = normalizeClassId(task.class_id) || DEFAULT_CLASS_ID;
   const { data: { user } } = await supabase.auth.getUser();
-  const insertPayload: any = {
+  const insertPayload: Record<string, unknown> = {
     id: task.id,
     title: task.title,
     type: task.type,
@@ -266,12 +266,13 @@ export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
     ...(task.is_optional && { is_optional: true }),
   };
 
-  let taskData: any = null;
-  let { data, error: taskError } = await supabase
+  let taskData: Record<string, unknown> | null = null;
+  const { data, error: initialTaskError } = await supabase
     .from('tasks')
     .insert(insertPayload)
     .select()
     .single();
+  let taskError = initialTaskError;
 
   if (taskError) {
     console.warn('Initial task insert warning:', taskError.message);
@@ -329,7 +330,7 @@ export async function saveScheduledTask(task: Task, entries: WorkmapEntry[]) {
 }
 
 export async function updateTaskInDb(taskId: string, updates: Partial<Task>) {
-  const payload: any = {};
+  const payload: Record<string, unknown> = {};
   if (updates.title !== undefined) payload.title = updates.title;
   if (updates.class_id !== undefined) payload.class_id = normalizeClassId(updates.class_id) || DEFAULT_CLASS_ID;
   if (updates.subject_id !== undefined) payload.subject_id = updates.subject_id;
@@ -468,19 +469,19 @@ export async function fetchAuditLogs(classId?: string): Promise<AuditLog[]> {
     return [];
   }
 
-  return (data || []).map((d: any) => ({
-    id: d.id,
-    timestamp: d.created_at,
-    task_id: d.task_id,
-    task_title: d.task_title,
-    teacher_id: d.teacher_id,
-    teacher_name: d.teacher_name,
-    class_id: d.class_id,
-    subject_id: d.subject_id,
-    reason: d.reason,
-    severity: d.severity,
+  return ((data || []) as Record<string, unknown>[]).map((d) => ({
+    id: String(d.id ?? ''),
+    timestamp: String(d.created_at ?? ''),
+    task_id: String(d.task_id ?? ''),
+    task_title: String(d.task_title ?? ''),
+    teacher_id: String(d.teacher_id ?? ''),
+    teacher_name: String(d.teacher_name ?? ''),
+    class_id: String(d.class_id ?? ''),
+    subject_id: String(d.subject_id ?? ''),
+    reason: String(d.reason ?? ''),
+    severity: d.severity as 'soft' | 'critical',
     excess_minutes: d.excess_minutes != null ? Number(d.excess_minutes) : undefined,
-    deadline: d.deadline,
+    deadline: String(d.deadline ?? ''),
   }));
 }
 
@@ -504,21 +505,21 @@ export async function fetchQuestionPackages(): Promise<QuestionPackage[]> {
 
   const countMap: Record<string, number> = {};
   if (!qErr && questions) {
-    questions.forEach((q: any) => {
+    (questions as Array<{ package_id?: string | null }>).forEach((q) => {
       if (q.package_id) {
         countMap[q.package_id] = (countMap[q.package_id] || 0) + 1;
       }
     });
   }
 
-  return pkgs.map((p: any) => ({
-    id: p.id,
-    title: p.title,
-    subject: p.subject,
-    grade_class: p.grade_class,
-    description: p.description,
-    created_at: p.created_at,
-    questions_count: countMap[p.id] || 0,
+  return (pkgs as Array<Record<string, unknown>>).map((p) => ({
+    id: String(p.id),
+    title: String(p.title ?? ''),
+    subject: String(p.subject ?? ''),
+    grade_class: String(p.grade_class ?? ''),
+    description: p.description ? String(p.description) : undefined,
+    created_at: p.created_at ? String(p.created_at) : undefined,
+    questions_count: countMap[String(p.id)] || 0,
   }));
 }
 
@@ -638,6 +639,65 @@ export async function persistTaskReschedule(plans: Schedule[], audit?: OverrideA
   return error.code === 'PGRST202' || error.code === '42883' ? 'missingMigration' as const : false;
 }
 
+/**
+ * Áp dụng trực tiếp một đề xuất can thiệp CDC lên Supabase (ưu tiên RPC nguyên tử,
+ * nếu RPC không khả dụng thì cập nhật trực tiếp bảng tasks + workmap_entries trên Supabase).
+ */
+export async function persistInterventionPlan(plan: Schedule, audit?: OverrideAudit): Promise<boolean> {
+  const rpcResult = await persistTaskReschedule([plan], audit);
+  if (rpcResult === true) return true;
+
+  const { task, entries } = plan;
+  const { error: taskErr } = await supabase
+    .from('tasks')
+    .update({
+      deadline: task.deadline,
+      is_group: task.isGroup,
+      is_optional: Boolean(task.is_optional),
+      student_groups: task.student_groups ?? null,
+    })
+    .eq('id', task.id);
+  if (taskErr) {
+    console.error('persistInterventionPlan task update error:', taskErr.message);
+    return false;
+  }
+
+  const { error: delErr } = await supabase.from('workmap_entries').delete().eq('task_id', task.id);
+  if (delErr) {
+    console.error('persistInterventionPlan delete entries error:', delErr.message);
+    return false;
+  }
+
+  if (entries.length > 0) {
+    const { error: insErr } = await supabase.from('workmap_entries').insert(
+      entries.map(e => ({
+        task_id: task.id,
+        date: e.date,
+        subject_group: e.subject_group,
+        minutes: e.minutes,
+        lu: e.lu,
+        step_name: e.step_name ?? null,
+      }))
+    );
+    if (insErr) {
+      console.error('persistInterventionPlan insert entries error:', insErr.message);
+      return false;
+    }
+  }
+
+  if (audit) {
+    await saveAuditLog({
+      ...audit,
+      task_id: task.id,
+      task_title: task.title,
+      class_id: task.class_id,
+      subject_id: task.subject_id,
+      deadline: task.deadline,
+    });
+  }
+  return true;
+}
+
 /* 15-Minute Test API (graceful if migration 20261203100000_test15.sql is not yet applied) */
 
 function isMissingSchemaError(error: { code?: string; message?: string } | null | undefined): boolean {
@@ -745,18 +805,18 @@ export async function fetchTest15PracticeTests(taskId: string, studentName: stri
       return { tests: [] };
     }
 
-    const tests: Test15PracticeTest[] = (data ?? []).map((row: any) => ({
-      id: row.id,
-      task_id: row.task_id,
-      student_name: row.student_name ?? '',
-      title: row.title,
+    const tests: Test15PracticeTest[] = ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      id: String(row.id ?? ''),
+      task_id: String(row.task_id ?? ''),
+      student_name: String(row.student_name ?? ''),
+      title: String(row.title ?? ''),
       durationSeconds: Number(row.duration_seconds) || 900,
       questions: Array.isArray(row.questions) ? row.questions : [],
       missingTopics: Array.isArray(row.missing_topics) ? row.missing_topics : [],
-      score: row.score ?? null,
-      total_questions: row.total_questions ?? null,
-      submitted_at: row.submitted_at ?? null,
-      created_at: row.created_at,
+      score: row.score != null ? Number(row.score) : null,
+      total_questions: row.total_questions != null ? Number(row.total_questions) : null,
+      submitted_at: row.submitted_at ? String(row.submitted_at) : null,
+      created_at: row.created_at ? String(row.created_at) : undefined,
     }));
     return { tests };
   } catch {

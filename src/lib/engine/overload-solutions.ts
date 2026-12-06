@@ -24,7 +24,7 @@ export function previewExistingInterventions(current: Schedule, workload: Worklo
   for (const entry of entries) {
     before.set(entry.date, (before.get(entry.date) ?? 0) + workload.measure(entry.minutes, task).minutes);
   }
-  function evaluate(after: Map<string, number>, action: 'optional' | 'move' | 'scope') {
+  function evaluate(after: Map<string, number>, action: 'optional' | 'move' | 'scope', schedule: Schedule) {
     const dates = [...new Set([...before.keys(), ...after.keys()])].sort();
     const weeks = new Map<string, number>();
     const days = dates.map(date => {
@@ -36,13 +36,23 @@ export function previewExistingInterventions(current: Schedule, workload: Worklo
     });
     const resolves = days.every(day => !exceedsLoadCap(day.after, MAX_LU_PER_DAY))
       && [...weeks.values()].every(minutes => !exceedsLoadCap(minutes / MINUTES_PER_LU, MAX_LU_PER_WEEK));
-    return { action, days, resolves };
+    return { action, days, resolves, schedule };
   }
 
-  const options = canBeOptional ? [evaluate(new Map(), 'optional')] : [];
-  if (revisionMinutes !== undefined && entries.length === 1 && entries[0].minutes > revisionMinutes) {
-    const minutes = workload.measure(revisionMinutes, task).minutes;
-    options.push(evaluate(new Map([[entries[0].date, minutes]]), 'scope'));
+  const options = canBeOptional
+    ? [evaluate(new Map(), 'optional', { task: { ...task, is_optional: true }, entries })]
+    : [];
+  const totalTheoryMinutes = entries.reduce((sum, e) => sum + e.minutes, 0);
+  if (revisionMinutes !== undefined && totalTheoryMinutes > revisionMinutes) {
+    const ratio = revisionMinutes / totalTheoryMinutes;
+    const reducedMap = new Map<string, number>();
+    const reducedEntries = entries.map(entry => {
+      const nextMinutes = Math.max(1, Math.round(entry.minutes * ratio * 10) / 10);
+      const effective = workload.measure(nextMinutes, task).minutes;
+      reducedMap.set(entry.date, (reducedMap.get(entry.date) ?? 0) + effective);
+      return { ...entry, minutes: nextMinutes, lu: nextMinutes / MINUTES_PER_LU };
+    });
+    options.push(evaluate(reducedMap, 'scope', { task, entries: reducedEntries }));
   }
   const firstDate = [...before.keys()].sort()[0];
   const start = task.demo?.assignedOn ?? firstDate;
@@ -54,7 +64,11 @@ export function previewExistingInterventions(current: Schedule, workload: Worklo
       const moved = new Map([...before].map(([date, minutes]) =>
         [format(addDays(parseISO(date), offset), 'yyyy-MM-dd'), minutes]));
       if ([...moved.keys()].some(date => date < start || date > latest)) continue;
-      const alternative = evaluate(moved, 'move');
+      const movedEntries = entries.map(entry => ({
+        ...entry,
+        date: format(addDays(parseISO(entry.date), offset), 'yyyy-MM-dd'),
+      }));
+      const alternative = evaluate(moved, 'move', { task, entries: movedEntries });
       if (alternative.resolves) return [...options, alternative];
     }
   }

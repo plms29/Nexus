@@ -15,7 +15,15 @@ import clsx from 'clsx';
 import { useLanguage, useTranslate } from '@/lib/i18n';
 import { WorkloadFigures } from '@/components/WorkloadFigures';
 import { TEST15_THEORY_MINUTES } from '@/lib/engine/calculator';
-import { test15StudyDate, type Workload } from '@/lib/engine/workload';
+import { getSubjectKey } from '@/lib/engine/subject-group';
+import { test15StudyDates, type Workload } from '@/lib/engine/workload';
+import {
+  MATH_TEST15_DEFAULT_FORMAT,
+  MATH_TEST15_FOCUS_NOTES,
+  MATH_WORKMAP_TRAINING_MATERIAL,
+  formatShortDate,
+} from '@/lib/test15-presets';
+import { TeacherTestGeneratorModal } from './TeacherTestGeneratorModal';
 import {
   TEST15_MAX_PDF_BYTES,
   TEST15_MAX_TEXT_BYTES,
@@ -47,6 +55,7 @@ export const INITIAL_TEST15_DRAFT: Test15DraftValue = {
 
 interface Test15SetupProps {
   subjectId: string;
+  classId?: string;
   title: string;
   testDate: string;
   value: Test15DraftValue;
@@ -77,6 +86,7 @@ function formatBytes(bytes: number): string {
 
 export const Test15Setup: React.FC<Test15SetupProps> = ({
   subjectId,
+  classId = '12/22',
   title,
   testDate,
   value,
@@ -101,8 +111,10 @@ export const Test15Setup: React.FC<Test15SetupProps> = ({
   const [suggesting, setSuggesting] = useState(false);
   const [suggestError, setSuggestError] = useState<string | null>(null);
   const [suggestRationale, setSuggestRationale] = useState<string | null>(null);
+  const [showTeacherGenerator, setShowTeacherGenerator] = useState(false);
 
-  const studyDate = test15StudyDate(testDate);
+  const [studyDay1, studyDay2] = test15StudyDates(testDate);
+  const isMath = getSubjectKey(subjectId) === 'toan';
   const textByteCount = new TextEncoder().encode(value.sourceText).byteLength;
   const textTooLarge = textByteCount > TEST15_MAX_TEXT_BYTES;
 
@@ -284,18 +296,65 @@ export const Test15Setup: React.FC<Test15SetupProps> = ({
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold text-blue-900">
           <span>
-            {TEST15_THEORY_MINUTES} {tr('phút')} · <WorkloadFigures load={load} />
+            {TEST15_THEORY_MINUTES * 2} {tr('phút')} (2 × 15p = 1.0 LU) · <WorkloadFigures load={load} />
           </span>
           <span className="inline-flex items-center gap-1 font-extrabold text-indigo-800">
             <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-            {tr('Xếp lịch ôn tập vào ngày:')} {studyDate} ({tr('trước ngày kiểm tra')} {testDate})
+            {tr('Tự sinh đề ôn trước 2 ngày:')} {formatShortDate(studyDay1)}, {formatShortDate(studyDay2)} ({tr('trước ngày kiểm tra')} {formatShortDate(testDate)})
           </span>
         </div>
 
         <p className="text-[11px] font-semibold text-blue-800/90 leading-relaxed">
-          {tr('LU chỉ tính một lần cho bài kiểm tra. Học sinh có thể tạo nhiều đề thi thử để luyện trên web mà không tốn thêm LU.')}
+          {tr('Với bài kiểm tra 15 phút (Cổng 4), hệ thống tự động đặt lịch ôn trước 2 ngày trên Workmap và mỗi ngày sinh 1 đề ôn thử theo đúng cấu trúc giáo viên nhập. Học sinh có thể luyện thêm mà không tốn thêm LU.')}
         </p>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setShowTeacherGenerator(true)}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {tr('Tạo đề kiểm tra với AI (Xem trước & In)')}
+          </button>
+
+          {isMath && (
+            <button
+              type="button"
+              onClick={() => {
+                setInputMode('paste');
+                onChange({
+                  ...value,
+                  sourceType: 'text',
+                  sourceFilename: null,
+                  sourcePdfBase64: null,
+                  uploadedFile: null,
+                  sourceText: MATH_WORKMAP_TRAINING_MATERIAL,
+                  desiredFormat: MATH_TEST15_DEFAULT_FORMAT,
+                  focusNotes: MATH_TEST15_FOCUS_NOTES,
+                });
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {tr('Nạp 4 đề Toán Workmap (10 TN + 2 TL)')}
+            </button>
+          )}
+        </div>
       </div>
+
+      <TeacherTestGeneratorModal
+        isOpen={showTeacherGenerator}
+        onClose={() => setShowTeacherGenerator(false)}
+        subjectId={subjectId}
+        classId={classId}
+        title={title}
+        testDate={testDate}
+        initialFormat={value.desiredFormat}
+        initialFocusNotes={value.focusNotes}
+        initialSourceText={value.sourceText}
+        uploadedFile={value.uploadedFile}
+      />
 
       {/* Lecture Material Input (Paste OR Upload PDF/TXT) */}
       <div className="space-y-3">

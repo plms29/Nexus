@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { GoogleGenerativeAI, SchemaType, type Part, type ResponseSchema } from '@google/generative-ai';
 import { translate, type Lang } from '@/lib/i18n/translate';
+import { getSubjectKey } from '@/lib/engine/subject-group';
+import { MATH_TEST15_DEFAULT_FORMAT } from '@/lib/test15-presets';
 import {
   TEST15_GEMINI_MODEL,
   TEST15_GEMINI_TIMEOUT_MS,
@@ -57,6 +59,36 @@ function buildSuggestSystemInstruction(lang: Lang): string {
     '- Only propose question types supported by our web player: multiple-choice (MCQ, 4 options) and/or short answer.',
     '- Include an explicit, unambiguous total question count (between 3 and 15) and difficulty distribution in "suggestedFormat" (e.g., "10 câu trắc nghiệm (6 nhận biết/thông hiểu, 4 vận dụng)" or "8 câu trắc nghiệm + 2 câu tự luận ngắn").',
   ].join('\n');
+}
+
+function buildFallbackSuggestFormat(subject: string, lang: Lang) {
+  const key = getSubjectKey(subject);
+  if (key === 'toan') {
+    return {
+      suggestedFormat:
+        lang === 'en'
+          ? '10 MCQs (Remember & Understand) + 2 Short-Answer/Essay Application Questions'
+          : MATH_TEST15_DEFAULT_FORMAT,
+      rationale:
+        lang === 'en'
+          ? 'Balanced 15-minute (900s) Math matrix: 10 quick MCQs check core formulas and concepts, while 2 short application problems assess problem-solving steps.'
+          : 'Cấu trúc chuẩn 15 phút (900 giây) cho môn Toán: 10 câu trắc nghiệm kiểm tra nhanh công thức – nhận dạng ở mức Nhận biết & Thông hiểu, kết hợp 2 câu tự luận ngắn đánh giá khả năng Vận dụng.',
+      estimatedQuestions: 12,
+      source: 'fallback',
+    };
+  }
+  return {
+    suggestedFormat:
+      lang === 'en'
+        ? '10 MCQs (6 Remember/Understand, 4 Apply) + 2 Short-Answer Questions'
+        : '10 câu trắc nghiệm (6 Nhận biết/Thông hiểu, 4 Vận dụng) + 2 câu tự luận ngắn',
+    rationale:
+      lang === 'en'
+        ? 'Fits cleanly within 15 minutes (900 seconds), checking core comprehension first and reserving 2 concise short answers for deeper synthesis.'
+        : 'Phân bổ gọn trong 15 phút (900 giây), kiểm tra chắc nền tảng lý thuyết qua 10 câu trắc nghiệm và chốt kiến thức trọng tâm bằng 2 câu tự luận ngắn.',
+    estimatedQuestions: 12,
+    source: 'fallback',
+  };
 }
 
 export async function POST(req: Request) {
@@ -119,10 +151,7 @@ export async function POST(req: Request) {
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json(
-        { error: translate('Chưa cấu hình GEMINI_API_KEY trên máy chủ nên chưa thể gọi AI.', lang) },
-        { status: 503 }
-      );
+      return NextResponse.json(buildFallbackSuggestFormat(subject, lang));
     }
 
     let material: PreparedMaterial | null = null;
@@ -183,6 +212,9 @@ export async function POST(req: Request) {
 
       const result = await model.generateContent(parts, deadline.requestOptions());
       rawText = result.response.text();
+    } catch (geminiErr) {
+      console.warn('test15 suggest-format fallback used:', geminiErr instanceof Error ? geminiErr.message : geminiErr);
+      return NextResponse.json(buildFallbackSuggestFormat(subject, lang));
     } finally {
       deadline.dispose();
     }

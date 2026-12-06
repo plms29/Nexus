@@ -63,8 +63,8 @@ export default function Step3Page() {
 
       console.log('Onboarding complete:', state);
       router.push('/teacher');
-    } catch (err: any) {
-      setError(err.message || tr('Có lỗi xảy ra khi lưu thông tin. Vui lòng thử lại.'));
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || tr('Có lỗi xảy ra khi lưu thông tin. Vui lòng thử lại.'));
       console.error(err);
     } finally {
       setSaving(false);

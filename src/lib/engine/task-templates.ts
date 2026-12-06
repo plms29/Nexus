@@ -7,10 +7,10 @@ export interface TemplateStep {
   dayOffset: number;
 }
 
-/** Họp nhóm phân chia công việc và rà soát */
+/** Họp nhóm phân chia công việc và rà soát (cùng tập duyệt = cố định 30 phút / 1 LU theo Cổng 2 - Nhánh 2B) */
 export const GROUP_MEETING_MINUTES = 15;
 /** Tập duyệt trình bày sản phẩm */
-export const GROUP_REHEARSAL_MINUTES = 30;
+export const GROUP_REHEARSAL_MINUTES = 15;
 
 /**
  * Các dạng bài được phép giao, kèm nhãn tiếng Việt và khả năng chia nhỏ.

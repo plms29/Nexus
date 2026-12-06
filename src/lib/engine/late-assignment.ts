@@ -2,7 +2,7 @@ import { format, addDays, parseISO, isBefore } from 'date-fns';
 import { now as demoNow } from '../demo-clock';
 import { fill, type Lang } from '../i18n/translate';
 import type { TaskType } from './types';
-import { test15StudyDate } from './workload';
+import { test15StudyDates } from './workload';
 
 /** Sau giờ này thì ngày hôm đó coi như đã hết quỹ thời gian tự học của học sinh */
 export const LATE_ASSIGNMENT_HOUR = 19;
@@ -47,18 +47,20 @@ export const checkLateAssignment = (
     : (startDate > today ? startDate : today);
 
   const isTest15 = taskType === 'test15';
-  const effectiveWorkDeadline = isTest15 ? test15StudyDate(deadline) : deadline;
+  const [studyDay1, studyDay2] = isTest15 ? test15StudyDates(deadline) : [deadline, deadline];
+  const effectiveWorkDeadline = isTest15 ? studyDay2 : deadline;
   const suggestedDeadline = isTest15
-    ? format(addDays(parseISO(earliestWorkDate), 1), 'yyyy-MM-dd')
+    ? format(addDays(parseISO(earliestWorkDate), 2), 'yyyy-MM-dd')
     : earliestWorkDate;
   const isDeadlineTooTight = isBefore(parseISO(effectiveWorkDeadline), parseISO(earliestWorkDate));
+  const hasPartialRevisionWindow = isTest15 && !isDeadlineTooTight && isBefore(parseISO(studyDay1), parseISO(earliestWorkDate));
 
   let reason = '';
   if (isLate && startsToday) {
     if (isDeadlineTooTight && isTest15) {
       reason = fill(
-        'Bài kiểm tra 15 phút được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày ôn tập hợp lệ, trong khi ngày ôn tập rơi vào {studyDate} (trước ngày kiểm tra {deadline}).',
-        { hour: LATE_ASSIGNMENT_HOUR, today, studyDate: effectiveWorkDeadline, deadline },
+        'Bài kiểm tra 15 phút được giao sau {hour}:00 nên hôm nay ({today}) không còn là ngày ôn tập hợp lệ, trong khi lịch ôn tự động trước 2 ngày rơi vào {studyDay1}–{studyDay2} (trước ngày kiểm tra {deadline}).',
+        { hour: LATE_ASSIGNMENT_HOUR, today, studyDay1, studyDay2, deadline },
         lang
       );
     } else if (isDeadlineTooTight) {
@@ -77,8 +79,8 @@ export const checkLateAssignment = (
   } else if (isDeadlineTooTight) {
     reason = isTest15
       ? fill(
-          'Ngày ôn tập của bài kiểm tra 15 phút ({studyDate}, trước ngày kiểm tra {deadline}) sớm hơn ngày bắt đầu làm bài {start}.',
-          { studyDate: effectiveWorkDeadline, deadline, start: earliestWorkDate },
+          'Lịch ôn tự động trước 2 ngày của bài kiểm tra 15 phút ({studyDay1}–{studyDay2}, trước ngày kiểm tra {deadline}) sớm hơn ngày bắt đầu làm bài {start}.',
+          { studyDay1, studyDay2, deadline, start: earliestWorkDate },
           lang
         )
       : fill(
@@ -86,6 +88,12 @@ export const checkLateAssignment = (
           { deadline, start: earliestWorkDate },
           lang
         );
+  } else if (hasPartialRevisionWindow) {
+    reason = fill(
+      'Hệ thống mặc định tự sinh đề ôn trước 2 ngày ({studyDay1} và {studyDay2}), nhưng từ {start} tới ngày kiểm tra {deadline} chỉ còn 1 ngày ôn trọn vẹn.',
+      { studyDay1, studyDay2, start: earliestWorkDate, deadline },
+      lang
+    );
   }
 
   return { isLate: isLate && startsToday, earliestWorkDate, isDeadlineTooTight, suggestedDeadline, reason };
