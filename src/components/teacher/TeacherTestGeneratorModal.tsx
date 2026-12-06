@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { addDays, format } from 'date-fns';
 import {
   AlertCircle,
   BookOpen,
@@ -11,13 +12,22 @@ import {
   Loader2,
   Printer,
   RefreshCw,
+  Send,
   Sparkles,
   X,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useLanguage, useTranslate } from '@/lib/i18n';
+import { useStore } from '@/store/useStore';
+import { useWorkload } from '@/store/useWorkload';
+import { saveTest15Config } from '@/lib/api';
+import { normalizeClassId } from '@/lib/class-utils';
+import { now } from '@/lib/demo-clock';
+import { TEST15_THEORY_MINUTES } from '@/lib/engine/calculator';
+import { buildExistingMinutesByDate } from '@/lib/engine/step-scheduler';
 import { getSubjectKey } from '@/lib/engine/subject-group';
-import { test15StudyDates } from '@/lib/engine/workload';
+import { scheduleSteps, test15StudyDates } from '@/lib/engine/workload';
+import type { Task } from '@/lib/engine/types';
 import type { Test15PracticeTest } from '@/lib/test15';
 import {
   MATH_TEST15_DEFAULT_FORMAT,
@@ -55,9 +65,18 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
 }) => {
   const tr = useTranslate();
   const lang = useLanguage(s => s.lang);
+  const { classes, tasks, teacherProfile, autoScheduleTask } = useStore();
+  const workload = useWorkload();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   const isMath = getSubjectKey(subjectId) === 'toan';
+
+  const defaultAssignDate = testDate || format(addDays(now(), 3), 'yyyy-MM-dd');
+  const [assignClassId, setAssignClassId] = useState(classId || classes[0] || '12/22');
+  const [assignTestDate, setAssignTestDate] = useState(defaultAssignDate);
+  const [assigning, setAssigning] = useState(false);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assignedInfo, setAssignedInfo] = useState<{ title: string; classId: string; testDate: string } | null>(null);
 
   const [desiredFormat, setDesiredFormat] = useState(
     initialFormat || (isMath ? MATH_TEST15_DEFAULT_FORMAT : '10 câu trắc nghiệm + 2 câu tự luận ngắn')
@@ -76,7 +95,7 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
   const [showAnswers, setShowAnswers] = useState(true);
 
   const modalSyncKey = isOpen
-    ? `${initialFormat || ''}|${initialFocusNotes || ''}|${initialSourceText || ''}|${uploadedFile?.name || ''}|${isMath}|${taskId || ''}`
+    ? `${initialFormat || ''}|${initialFocusNotes || ''}|${initialSourceText || ''}|${uploadedFile?.name || ''}|${isMath}|${taskId || ''}|${classId}|${testDate}`
     : '';
   const [prevModalSyncKey, setPrevModalSyncKey] = useState<string>(modalSyncKey);
   if (isOpen && modalSyncKey !== prevModalSyncKey) {
@@ -85,6 +104,10 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
     setFocusNotes(initialFocusNotes || (isMath ? MATH_TEST15_FOCUS_NOTES : ''));
     setSourceText(initialSourceText || (isMath && !taskId ? MATH_WORKMAP_TRAINING_MATERIAL : ''));
     setUseMathBank(isMath && !initialSourceText && !uploadedFile);
+    setAssignClassId(classId || classes[0] || '12/22');
+    setAssignTestDate(testDate || format(addDays(now(), 3), 'yyyy-MM-dd'));
+    setAssignError(null);
+    setAssignedInfo(null);
     setError(null);
   }
 
@@ -158,6 +181,8 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
 
       setGeneratedTest(data.test);
       setSourceMode(data.sourceMode ?? 'gemini');
+      setAssignedInfo(null);
+      setAssignError(null);
     } catch {
       setError(tr('Không thể kết nối dịch vụ AI lúc này. Vui lòng thử lại.'));
     } finally {
@@ -167,6 +192,99 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
 
   const mcqQuestions = generatedTest?.questions.filter(q => q.type === 'mcq') ?? [];
   const essayQuestions = generatedTest?.questions.filter(q => q.type === 'short_answer') ?? [];
+  const assignStudyDates = assignTestDate ? test15StudyDates(assignTestDate) : null;
+  const selectableClasses = classes.length > 0 ? classes : [assignClassId || '12/22'];
+
+  const handleAssignGeneratedTest = async () => {
+    if (!generatedTest || assigning) return;
+    setAssigning(true);
+    setAssignError(null);
+
+    const targetClass = normalizeClassId(assignClassId) || '12/22';
+    const targetDate = assignTestDate || format(addDays(now(), 3), 'yyyy-MM-dd');
+    const serializedQuestionsText = [
+      sourceText.trim() || (isMath ? MATH_WORKMAP_TRAINING_MATERIAL : ''),
+      '',
+      `=== ĐỀ ĐÃ DUYỆT: ${generatedTest.title} ===`,
+      ...generatedTest.questions.map((q, idx) =>
+        `Câu ${idx + 1} (${q.type === 'mcq' ? 'Trắc nghiệm' : 'Tự luận'} - ${q.topic}): ${q.question}${
+          q.options.length ? ` | ${q.options.join(' ; ')}` : ''
+        } | Đáp án: ${q.correctAnswer}`
+      ),
+    ]
+      .filter(Boolean)
+      .join('\n')
+      .slice(0, 180000);
+
+    try {
+      let finalTaskId = taskId || '';
+
+      if (!finalTaskId) {
+        finalTaskId = crypto.randomUUID();
+        const todayStr = format(now(), 'yyyy-MM-dd');
+        const newTask: Task = {
+          id: finalTaskId,
+          title: generatedTest.title || title || `Kiểm tra 15 phút ${subjectId}`,
+          type: 'test15',
+          class_id: targetClass,
+          subject_id: subjectId,
+          deadline: targetDate,
+          isGroup: false,
+          teacher_name: teacherProfile?.name ?? null,
+        };
+        const existingByDate = buildExistingMinutesByDate(
+          workload.projected,
+          tasks || [],
+          t => !t || normalizeClassId(t.class_id) === targetClass
+        );
+        const plan = scheduleSteps(
+          newTask,
+          [{ name: tr('Ôn tập kiểm tra 15 phút'), min: TEST15_THEORY_MINUTES, lu: TEST15_THEORY_MINUTES / 30, dayOffset: 0 }],
+          todayStr,
+          targetDate,
+          existingByDate,
+          workload
+        );
+        const scheduledOk = await autoScheduleTask(
+          [plan],
+          todayStr,
+          [],
+          `Giao đề kiểm tra 15 phút (${subjectId}) từ Trình tạo đề AI`
+        );
+        if (!scheduledOk) {
+          setAssignError(tr('Không thể lưu lịch bài kiểm tra lên Workmap. Vui lòng thử lại.'));
+          return;
+        }
+      }
+
+      const cfgRes = await saveTest15Config(
+        {
+          task_id: finalTaskId,
+          source_type: 'text',
+          source_filename: uploadedFile?.name || null,
+          source_text: serializedQuestionsText,
+          desired_format: desiredFormat.trim(),
+          focus_notes: focusNotes.trim(),
+        },
+        lang
+      );
+
+      if (!cfgRes.success) {
+        setAssignError(cfgRes.error || tr('Đã xếp lịch bài kiểm tra nhưng chưa lưu được cấu hình đề ôn tập.'));
+        return;
+      }
+
+      setAssignedInfo({
+        title: generatedTest.title || title || `Kiểm tra 15 phút ${subjectId}`,
+        classId: targetClass,
+        testDate: targetDate,
+      });
+    } catch {
+      setAssignError(tr('Có lỗi kết nối khi giao đề kiểm tra. Vui lòng thử lại.'));
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   return (
     <dialog
@@ -467,6 +585,121 @@ export const TeacherTestGeneratorModal: React.FC<TeacherTestGeneratorProps> = ({
                   </div>
                 </section>
               )}
+
+              {/* Bottom Assign & Action Bar */}
+              <div className="pt-4 border-t border-slate-200 space-y-3 print:hidden">
+                {assignError && (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-700 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{assignError}</span>
+                  </div>
+                )}
+
+                {assignedInfo ? (
+                  <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5 text-xs text-emerald-950">
+                      <p className="font-black flex items-center gap-1.5 text-sm">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        {taskId
+                          ? tr('Đã cập nhật & giao đề kiểm tra cho lớp thành công!')
+                          : tr('Đã giao đề kiểm tra lên Workmap của lớp thành công!')}
+                      </p>
+                      <p className="font-semibold text-emerald-800">
+                        {assignedInfo.title} · {tr('Lớp')} {assignedInfo.classId} · {tr('Ngày kiểm tra')} {formatShortDate(assignedInfo.testDate)}
+                        {assignStudyDates && (
+                          <> ({tr('tự sinh đề ôn')}: {formatShortDate(assignStudyDates[0])} &amp; {formatShortDate(assignStudyDates[1])})</>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs cursor-pointer"
+                    >
+                      {tr('Hoàn tất & Đóng')}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/70 to-blue-50/40 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-black text-indigo-950 flex items-center gap-1.5">
+                        <Send className="w-4 h-4 text-indigo-600" />
+                        {taskId
+                          ? tr('Gắn & Giao đề kiểm tra này cho bài đã lên lịch')
+                          : tr('Giao đề kiểm tra này lên Workmap của lớp')}
+                      </p>
+                      {assignStudyDates && !taskId && (
+                        <span className="text-[11px] font-bold text-indigo-700">
+                          {tr('Tự sinh đề ôn trước 2 ngày')}: {formatShortDate(assignStudyDates[0])} &amp; {formatShortDate(assignStudyDates[1])}
+                        </span>
+                      )}
+                    </div>
+
+                    {!taskId && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="space-y-1 text-xs">
+                          <span className="font-extrabold text-slate-700">{tr('Lớp nhận bài')}</span>
+                          <select
+                            value={assignClassId}
+                            onChange={e => setAssignClassId(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                          >
+                            {selectableClasses.map(c => (
+                              <option key={c} value={c}>{tr('Lớp')} {c}</option>
+                            ))}
+                          </select>
+                        </label>
+
+                        <label className="space-y-1 text-xs">
+                          <span className="font-extrabold text-slate-700">{tr('Ngày kiểm tra')}</span>
+                          <input
+                            type="date"
+                            value={assignTestDate}
+                            onChange={e => setAssignTestDate(e.target.value)}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                          />
+                        </label>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleGenerate}
+                          disabled={generating || assigning}
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          {tr('Sinh đề mới')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          {tr('In đề / Xuất PDF')}
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleAssignGeneratedTest()}
+                        disabled={assigning}
+                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                      >
+                        {assigning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                        {assigning
+                          ? tr('Đang giao bài...')
+                          : taskId
+                            ? `${tr('Lưu & Giao đề cho lớp')} ${assignClassId}`
+                            : `${tr('Giao bài kiểm tra cho lớp')} ${assignClassId}`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

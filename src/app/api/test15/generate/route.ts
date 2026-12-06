@@ -129,7 +129,8 @@ function buildSystemInstruction(params: {
   }
   if (isMath && formatSpec.mcqCount === 10 && formatSpec.shortAnswerCount === 2) {
     countRules.push(
-      '- For Math (10 MCQs + 2 short_answer): make the 10 MCQs at Bloom Nhận biết & Thông hiểu (5 Nhận biết ~45s each, 5 Thông hiểu ~75s each) and the 2 short_answer questions at Bloom Vận dụng (~150s each), matching the difficulty and topics of the 4 reference Math Workmap exams (Vector trong không gian & Hệ tọa độ Oxyz).'
+      '- For Math (10 MCQs + 2 short_answer): make the 10 MCQs at Bloom Nhận biết & Thông hiểu (5 Nhận biết ~45s each, 5 Thông hiểu ~75s each) and the 2 short_answer questions at Bloom Vận dụng (~150s each), matching the difficulty and topics of the 4 reference Math Workmap exams (Vector trong không gian & Hệ tọa độ Oxyz).',
+      '- Math verification rule: solve every Math problem step-by-step internally first and verify all arithmetic/coordinates before writing "correctAnswer" and "explanation". NEVER include self-doubting scratchpad text (such as "6? Đọc kỹ đề bài...") or contradictory values in "explanation"; ensure "correctAnswer" and the final result in "explanation" match 100%.'
     );
   }
 
